@@ -9,12 +9,12 @@ import json
 import math
 import time
 
-# ===== 1. UDP 設定 =====
-UDP_IP = "127.0.0.1"   # Unity 若跑在同一台電腦，用 localhost
-UDP_PORT = 5052        # 與組員 B 約定好的 Port
+# ===== UDP 設定 =====
+UDP_IP = "127.0.0.1"
+UDP_PORT = 5052
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
-# ===== 2. 下載/載入姿勢模型 =====
+# ===== 下載/載入姿勢模型 =====
 MODEL_PATH = "pose_landmarker.task"
 if not os.path.exists(MODEL_PATH):
     print("下載姿勢模型中...")
@@ -31,27 +31,44 @@ options = vision.PoseLandmarkerOptions(
 )
 landmarker = vision.PoseLandmarker.create_from_options(options)
 
-# ===== 3. 開啟攝影機（即時用，正式 Demo 建議用攝影機而非影片檔）=====
-cap = cv2.VideoCapture(0)   # 改回攝影機；測試時也可用 'swing.mp4'
+cap = cv2.VideoCapture(0)   # 正式用攝影機
+# cap = cv2.VideoCapture('swing.mp4')
 fps = cap.get(cv2.CAP_PROP_FPS) or 30
 frame_index = 0
 
 RIGHT_WRIST = 16
 
-# 用於計算速度/角度的歷史紀錄
-prev_point = None       # (x, y, time)
-SPEED_THRESHOLD = 1.2    # 正規化單位/秒，超過這個值才視為「揮桿瞬間」(需依現場測試調整)
-SWING_COOLDOWN = 1.0     # 秒，避免同一次揮桿被重複偵測
-last_swing_time = 0
+# ===== 參數設定（依現場測試調整） =====
+SPEED_THRESHOLD      = 1.2   # 超過這個速度才算「揮桿」
+STILL_THRESHOLD      = 0.05  # 低於這個速度才算「靜止/預備中」
+READY_HOLD_TIME      = 1.5   # 需要靜止幾秒才算「預備完成」
+SWING_COOLDOWN       = 2.0   # 揮桿後冷卻幾秒才能進入下一次預備
 
-print("感測器啟動，開始偵測揮桿動作...")
+# ===== 狀態機變數 =====
+STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
+STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
+STATE_COOLDOWN = "COOLDOWN" # 揮桿完成，冷卻中
+
+state = STATE_WAITING
+still_since = None       # 記錄「開始靜止」的時間點
+last_swing_time = 0
+prev_point = None
+
+# 狀態對應的提示文字與顏色
+STATE_UI = {
+    STATE_WAITING:  ("請進入預備姿勢...", (200, 200, 0)),
+    STATE_READY:    ("預備完成！請揮桿", (0, 255, 0)),
+    STATE_COOLDOWN: ("揮桿完成，請重新預備", (0, 128, 255)),
+}
+
+print("感測器啟動...")
 print(f"將透過 UDP 發送資料到 {UDP_IP}:{UDP_PORT}")
 print("按下鍵盤 'q' 鍵結束程式。")
 
 while cap.isOpened():
     success, image = cap.read()
     if not success:
-        print("無法讀取畫面，請確認攝影機狀態。")
+        print("無法讀取畫面。")
         break
 
     h, w, _ = image.shape
@@ -79,43 +96,75 @@ while cap.isOpened():
             dt = cur_point[2] - prev_point[2]
 
             if dt > 0:
-                dist = math.sqrt(dx ** 2 + dy ** 2)
-                speed = dist / dt  # 正規化單位/秒
-
-                # 計算移動方向角度（以畫面座標系，0度=向右，90度=向上）
-                # 注意：影像 y 軸朝下，所以取 -dy 才是「向上揮」對應正角度
+                dist = math.sqrt(dx**2 + dy**2)
+                speed = dist / dt
                 angle = math.degrees(math.atan2(-dy, dx))
 
-                # 在畫面上顯示即時數據（方便除錯）
+                # ===== 狀態機邏輯 =====
+
+                if state == STATE_WAITING:
+                    # 冷卻時間結束才能進入 WAITING → READY 的流程
+                    if (now - last_swing_time) > SWING_COOLDOWN:
+                        if speed < STILL_THRESHOLD:
+                            if still_since is None:
+                                still_since = now  # 開始計靜止時間
+                            elif (now - still_since) >= READY_HOLD_TIME:
+                                state = STATE_READY  # 靜止夠久，進入預備完成
+                                print("[狀態] 預備完成，等待揮桿")
+                        else:
+                            still_since = None  # 動了，重新計時
+
+                elif state == STATE_READY:
+                    if speed > SPEED_THRESHOLD:
+                        # 偵測到揮桿！
+                        game_speed = min(speed * 30, 100)
+                        game_angle = round(angle, 1)
+
+                        payload = {
+                            "speed": round(game_speed, 1),
+                            "angle": game_angle
+                        }
+                        message = json.dumps(payload)
+                        sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
+
+                        print(f"[揮桿偵測] 發送 -> {message}")
+                        cv2.putText(image, "SWING DETECTED!", (10, 130),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
+
+                        last_swing_time = now
+                        still_since = None
+                        state = STATE_COOLDOWN
+
+                elif state == STATE_COOLDOWN:
+                    if (now - last_swing_time) > SWING_COOLDOWN:
+                        state = STATE_WAITING
+                        print("[狀態] 冷卻完成，請再次進入預備姿勢")
+
+                # 畫面顯示即時速度與角度
                 cv2.putText(image, f"Speed: {speed:.2f}", (10, 30),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
                 cv2.putText(image, f"Angle: {angle:.1f}", (10, 60),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
 
-                # ===== 判斷是否為「揮桿瞬間」 =====
-                if speed > SPEED_THRESHOLD and (now - last_swing_time) > SWING_COOLDOWN:
-                    last_swing_time = now
-
-                    # 將正規化速度轉換成遊戲可用的數值範圍（這裡用簡單線性映射，
-                    # 實際數值需要跟組員 B 一起測試調整，讓球的飛行手感正確）
-                    game_speed = min(speed * 30, 100)  # 映射到 0~100，可依需求調整係數
-                    game_angle = round(angle, 1)
-
-                    payload = {
-                        "speed": round(game_speed, 1),
-                        "angle": game_angle
-                    }
-                    message = json.dumps(payload)
-                    sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
-
-                    print(f"[揮桿偵測] 發送 -> {message}")
-                    cv2.putText(image, "SWING DETECTED!", (10, 100),
-                                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 0, 255), 3)
-
         prev_point = cur_point
 
-    cv2.imshow('AI Golf Sensor', image)
+    # ===== 顯示目前狀態提示 =====
+    label, color = STATE_UI[state]
 
+    # WAITING 時額外顯示靜止進度條
+    if state == STATE_WAITING and still_since is not None:
+        elapsed = now - still_since
+        progress = min(elapsed / READY_HOLD_TIME, 1.0)
+        bar_w = int(300 * progress)
+        cv2.rectangle(image, (10, 95), (310, 115), (50, 50, 50), -1)
+        cv2.rectangle(image, (10, 95), (10 + bar_w, 115), (0, 220, 0), -1)
+        cv2.putText(image, f"靜止中... {elapsed:.1f}s / {READY_HOLD_TIME}s",
+                    (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
+
+    cv2.putText(image, label, (10, h - 20),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
+
+    cv2.imshow('AI Golf Sensor', image)
     if cv2.waitKey(1) & 0xFF == ord('q'):
         break
 

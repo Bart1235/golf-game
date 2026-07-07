@@ -64,8 +64,12 @@ public class UDPReceiver : MonoBehaviour
             Debug.Log($"<color=green>收到揮桿訊號！</color> 力道: {latestSwing.speed}, 仰角: {latestSwing.angle}");
 
             // ==========================================
-            // 這裡就是你之後要把數值傳給「高爾夫球」的地方
-            // 例如： golfBall.Hit(latestSwing.speed, latestSwing.angle);
+            // 【改這裡！】主動去場景中找出你的物理球，並把資料砸過去！
+            GolfBallPhysicsTest golfBall = FindObjectOfType<GolfBallPhysicsTest>();
+            if (golfBall != null)
+            {
+                golfBall.ExecuteHit(latestSwing.speed, latestSwing.angle);
+            }
             // ==========================================
 
             isNewDataReceived = false; // 處理完後重置狀態
@@ -77,5 +81,6 @@ public class UDPReceiver : MonoBehaviour
         // 關閉遊戲時，務必切斷連線與執行緒
         if (receiveThread != null) receiveThread.Abort();
         if (client != null) client.Close();
+
     }
 }

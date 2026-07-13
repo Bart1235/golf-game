@@ -43,7 +43,7 @@ SPEED_THRESHOLD      = 1.2   # 超過這個速度才算「揮桿」
 STILL_THRESHOLD      = 0.05  # 低於這個速度才算「靜止/預備中」
 READY_HOLD_TIME      = 1.5   # 需要靜止幾秒才算「預備完成」
 SWING_COOLDOWN       = 2.0   # 揮桿後冷卻幾秒才能進入下一次預備
-
+WRIST_LOW_THRESHOLD  = 0.6   # 手腕 Y 座標夠低 才進入預備
 # ===== 狀態機變數 =====
 STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
 STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
@@ -103,9 +103,9 @@ while cap.isOpened():
                 # ===== 狀態機邏輯 =====
 
                 if state == STATE_WAITING:
-                    # 冷卻時間結束才能進入 WAITING → READY 的流程
                     if (now - last_swing_time) > SWING_COOLDOWN:
-                        if speed < STILL_THRESHOLD:
+                        wrist_is_low = right_wrist.y > WRIST_LOW_THRESHOLD
+                        if speed < STILL_THRESHOLD and wrist_is_low:
                             if still_since is None:
                                 still_since = now  # 開始計靜止時間
                             elif (now - still_since) >= READY_HOLD_TIME:

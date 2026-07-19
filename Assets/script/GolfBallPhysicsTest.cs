@@ -16,8 +16,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
         rb = GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.drag = 0.5f; // 自動鎖定空氣阻力，控制滾動距離
-            rb.angularDrag = 0.05f; // 自動鎖定旋轉阻力
+            rb.drag = 3.0f; // 自動鎖定空氣阻力，控制滾動距離
+            rb.angularDrag = 2.0f; // 自動鎖定旋轉阻力
             rb.collisionDetectionMode = CollisionDetectionMode.Continuous; // 自動鎖定連續偵測，徹底防穿地！
             Debug.Log($"<color=cyan>【物理防呆】已自動為 {gameObject.name} 設定最佳 Rigidbody 參數！</color>");
         }
@@ -27,6 +27,12 @@ public class GolfBallPhysicsTest : MonoBehaviour
     {
         // 3. 在遊戲執行的百萬分之一秒，自動抓取自己身上的剛體，完全不需要用滑鼠手動拖曳綁定
         rb = GetComponent<Rigidbody>();
+
+        if (rb != null)
+        {
+            rb.drag = 3.0f;
+            rb.angularDrag = 2.0f;
+        }
     }
 
     void Start()
@@ -74,8 +80,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
         float radian = angle * Mathf.Deg2Rad;
 
         // 力道調整係數（目前已微調至最完美的 0.1f）
-        float forceForward = speed * Mathf.Cos(radian) * 0.1f;
-        float forceUp = speed * Mathf.Sin(radian) * 0.1f;
+        float forceForward = speed * Mathf.Cos(radian) * 0.05f;
+        float forceUp = speed * Mathf.Sin(radian) * 0.05f;
 
         // 【精準方向】
         // X 軸為 -forceForward（往左前進）

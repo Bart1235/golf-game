@@ -23,7 +23,6 @@ public class GameManager : NetworkBehaviour
         if (IsServer)
         {
             NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
-            // 刪除舊版的手動呼叫，並依賴系統的 Callback
         }
     }
 
@@ -37,7 +36,7 @@ public class GameManager : NetworkBehaviour
 
     private void HandleClientConnected(ulong clientId)
     {
-        // 防呆：如果這個玩家 ID 已經有球了，就直接中斷，避免生成第二顆
+        // 如果這個玩家 ID 已經有球了就直接中斷避免生成第二顆
         if (playerBalls.ContainsKey(clientId)) return;
 
         Vector3 spawnPos = teeStartPoint != null ? teeStartPoint.position : new Vector3(0, 1, 0);
@@ -45,7 +44,7 @@ public class GameManager : NetworkBehaviour
 
         NetworkObject netObj = newBall.GetComponent<NetworkObject>();
 
-        // 【重要修改】將這顆球的所有權賦予給該連線玩家，而非預設的伺服器
+        //將這顆球的所有權賦予給該連線玩家
         netObj.SpawnWithOwnership(clientId);
 
         Rigidbody ballRb = newBall.GetComponent<Rigidbody>();

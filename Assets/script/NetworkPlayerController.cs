@@ -7,7 +7,7 @@ using System.Threading;
 using System;
 using System.Collections.Concurrent;
 
-// 用來解析 Python 傳來的 JSON 格式
+//解析Python傳來的JSON格式封包
 [Serializable]
 public class SwingData
 {
@@ -23,12 +23,11 @@ public class NetworkPlayerController : NetworkBehaviour
     private bool isListening = false;
     private int port = 5052;
 
-    // 使用執行緒安全的佇列存放收到的 UDP 資料
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
 
     public override void OnNetworkSpawn()
     {
-        // 只有「擁有這個遙控器的本機玩家」才啟動 UDP
+        // 只有當回合onwer才啟動UDP
         if (!IsOwner) return;
         StartUdpReceiver();
     }
@@ -68,12 +67,12 @@ public class NetworkPlayerController : NetworkBehaviour
                 // 解析 JSON 資料
                 SwingData swingData = JsonUtility.FromJson<SwingData>(text);
 
-                // 將資料放進佇列，交給主執行緒處理
+                // 資料放進佇列 給主執行緒處理
                 swingQueue.Enqueue(swingData);
             }
             catch (SocketException)
             {
-                // 關閉 Socket 時會觸發此例外，屬預期行為
+                
             }
         }
     }
@@ -105,7 +104,6 @@ public class NetworkPlayerController : NetworkBehaviour
         }
     }
 
-    // [ServerRpc] 標籤代表這段程式碼只會在「伺服器端」執行
     [ServerRpc]
     public void SubmitSwingCommandServerRpc(float speed, float angle, int targetId)
     {
@@ -117,10 +115,9 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.Log($"[伺服器] 正在對 玩家 {targetClientId} 的球施加打擊！力道: {speed}");
 
             // 將 Python 傳來的角度轉換為 Unity 的方向向量
-            // 假設 Z 軸是前方，X 軸是右方
             Vector3 hitDirection = Quaternion.Euler(0, angle, 0) * Vector3.forward;
 
-            // 施加物理力量 (ForceMode.Impulse 適合瞬間的打擊力)
+            // 施加物理力量
             targetBallRb.AddForce(hitDirection * speed, ForceMode.Impulse);
         }
         else

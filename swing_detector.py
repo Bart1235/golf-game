@@ -37,7 +37,7 @@ fps = cap.get(cv2.CAP_PROP_FPS) or 30
 frame_index = 0
 
 RIGHT_WRIST = 16
-
+LEFT_WRIST  = 15
 # ===== 參數設定（依現場測試調整） =====
 SPEED_THRESHOLD      = 1.2   # 超過這個速度才算「揮桿」
 STILL_THRESHOLD      = 0.05  # 低於這個速度才算「靜止/預備中」
@@ -48,6 +48,11 @@ SELECT_ANGLE_RANGE = 45   # 往右揮的角度容許誤差（-45° 到 45° 算�
 SELECT_SPEED_MIN   = 0.8  # 觸發選球的最低速度（比揮桿門檻低一點）
 total_targets      = 3    # 場上總共幾顆球可以選（跟組員 B 確認）
 target_id          = 0    # 目前選中的目標球（0 = 自己的球）
+# 攝影機
+CAM_HAND_HIGH_Y    = 0.4
+CAM_MOVE_THRESHOLD = 0.3 
+CAM_SEND_INTERVAL  = 0.05
+last_cam_send_time = 0   
 # ===== 狀態機變數 =====
 STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
 STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
@@ -57,7 +62,7 @@ state = STATE_WAITING
 still_since = None       # 記錄「開始靜止」的時間點
 last_swing_time = 0
 prev_point = None
-
+prev_left       = None 
 # 狀態對應的提示文字與顏色
 STATE_UI = {
     STATE_WAITING:  ("請進入預備姿勢...", (200, 200, 0)),
@@ -92,8 +97,39 @@ while cap.isOpened():
             cv2.circle(image, (cx, cy), 4, (0, 255, 0), -1)
 
         right_wrist = landmarks[RIGHT_WRIST]
+        left_wrist  = landmarks[LEFT_WRIST]
         cur_point = (right_wrist.x, right_wrist.y, now)
+        cur_left  = (left_wrist.x, left_wrist.y, now)
+        left_hand_raised = left_wrist.y < CAM_HAND_HIGH_Y # 判斷左手是否舉高
 
+        if left_hand_raised: # 左手舉高才進入攝影機控制邏輯
+            cv2.putText(image, "CAM MODE", (w - 200, 40),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 100, 255), 2) # 畫面右上角顯示攝影機模式提示
+
+            if prev_left is not None:  # 需要有上一幀才能算速度
+                dl_x = cur_left[0] - prev_left[0] # 左手水平位移
+                dl_t = cur_left[2] - prev_left[2] # 時間差
+
+                if dl_t > 0:
+                    left_speed_x = dl_x / dl_t # 水平移動速度（正=往右，負=往左）
+
+                    if abs(left_speed_x) > CAM_MOVE_THRESHOLD:           # 速度夠快才送（過濾抖動）
+                        if (now - last_cam_send_time) > CAM_SEND_INTERVAL:  # 頻率限制
+                            direction = "right" if left_speed_x > 0 else "left"  # 判斷方向
+                            cam_speed = round(min(abs(left_speed_x) / 2.0, 1.0), 2)  # 映射到 0~1
+
+                            # 攝影機指令封包格式（type="camera"，跟揮桿封包用 type 區分）
+                            payload = {
+                                "type": "camera",
+                                "direction": direction,
+                                "speed": cam_speed
+                            }
+                            message = json.dumps(payload)
+                            sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
+                            print(f"[攝影機] 發送 -> {message}")
+                            last_cam_send_time = now # 更新上次發送時間
+
+        prev_left = cur_left # 更新左手腕上一幀位置（每幀都要更新，不管有沒有舉高）
         if prev_point is not None:
             dx = cur_point[0] - prev_point[0]
             dy = cur_point[1] - prev_point[1]
@@ -134,6 +170,7 @@ while cap.isOpened():
                         game_angle = round(angle, 1)
 
                         payload = {
+                            "type": "swing",
                             "speed": round(game_speed, 1),
                             "angle": game_angle,
                             "target_id": target_id
@@ -177,7 +214,9 @@ while cap.isOpened():
 
     cv2.putText(image, label, (10, h - 20),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-
+    cv2.putText(image, f"Target: Player {target_id}", (10, h - 50),  # 🆕 顯示目前選中的目標球
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
+    
     cv2.imshow('AI Golf Sensor', image)
     if cv2.waitKey(1) & 0xFF == ord('q'):
         break

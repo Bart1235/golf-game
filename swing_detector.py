@@ -8,6 +8,7 @@ import socket
 import json
 import math
 import time
+from collections import deque 
 
 # ===== UDP 設定 =====
 UDP_IP = "127.0.0.1"
@@ -53,6 +54,10 @@ CAM_HAND_HIGH_Y    = 0.4
 CAM_MOVE_THRESHOLD = 0.3 
 CAM_SEND_INTERVAL  = 0.05
 last_cam_send_time = 0   
+# 平滑濾波器參數
+SMOOTH_FRAMES        = 5                          # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
+right_wrist_history  = deque(maxlen=SMOOTH_FRAMES)  # 右手腕歷史座標佇列
+left_wrist_history   = deque(maxlen=SMOOTH_FRAMES)  # 左手腕歷史座標佇列
 # ===== 狀態機變數 =====
 STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
 STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
@@ -98,9 +103,19 @@ while cap.isOpened():
 
         right_wrist = landmarks[RIGHT_WRIST]
         left_wrist  = landmarks[LEFT_WRIST]
-        cur_point = (right_wrist.x, right_wrist.y, now)
-        cur_left  = (left_wrist.x, left_wrist.y, now)
-        left_hand_raised = left_wrist.y < CAM_HAND_HIGH_Y # 判斷左手是否舉高
+        right_wrist_history.append((right_wrist.x, right_wrist.y))
+        left_wrist_history.append((left_wrist.x,   left_wrist.y))
+
+        # 🆕 計算平均值作為平滑後的座標（取代直接使用 right_wrist.x / left_wrist.y）
+        smooth_rx = sum(p[0] for p in right_wrist_history) / len(right_wrist_history)
+        smooth_ry = sum(p[1] for p in right_wrist_history) / len(right_wrist_history)
+        smooth_lx = sum(p[0] for p in left_wrist_history)  / len(left_wrist_history)
+        smooth_ly = sum(p[1] for p in left_wrist_history)  / len(left_wrist_history)
+
+        # 🆕 以下全部改用平滑後的座標（smooth_rx/ry/lx/ly），不再直接用 right_wrist.x 等原始值
+        cur_point = (smooth_rx, smooth_ry, now)
+        cur_left  = (smooth_lx, smooth_ly, now)
+        left_hand_raised = smooth_ly < CAM_HAND_HIGH_Y  # 🆕 改用 smooth_ly
 
         if left_hand_raised: # 左手舉高才進入攝影機控制邏輯
             cv2.putText(image, "CAM MODE", (w - 200, 40),
@@ -152,7 +167,7 @@ while cap.isOpened():
                             target_id = (target_id + 1) % total_targets
                             print(f"[選球] 切換目標 → 球員 {target_id} 的球")
                             still_since = None  # 重置靜止計時，避免馬上進入預備
-                        wrist_is_low = right_wrist.y > WRIST_LOW_THRESHOLD
+                        wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
                         if speed < STILL_THRESHOLD and wrist_is_low:
                             if still_since is None:
                                 still_since = now  # 開始計靜止時間

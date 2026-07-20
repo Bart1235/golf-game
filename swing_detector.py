@@ -44,6 +44,10 @@ STILL_THRESHOLD      = 0.05  # 低於這個速度才算「靜止/預備中」
 READY_HOLD_TIME      = 1.5   # 需要靜止幾秒才算「預備完成」
 SWING_COOLDOWN       = 2.0   # 揮桿後冷卻幾秒才能進入下一次預備
 WRIST_LOW_THRESHOLD  = 0.6   # 手腕 Y 座標夠低 才進入預備
+SELECT_ANGLE_RANGE = 45   # 往右揮的角度容許誤差（-45° 到 45° 算往右）
+SELECT_SPEED_MIN   = 0.8  # 觸發選球的最低速度（比揮桿門檻低一點）
+total_targets      = 3    # 場上總共幾顆球可以選（跟組員 B 確認）
+target_id          = 0    # 目前選中的目標球（0 = 自己的球）
 # ===== 狀態機變數 =====
 STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
 STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
@@ -104,6 +108,14 @@ while cap.isOpened():
 
                 if state == STATE_WAITING:
                     if (now - last_swing_time) > SWING_COOLDOWN:
+                        is_swipe_right = (
+                            speed > SELECT_SPEED_MIN and
+                            -SELECT_ANGLE_RANGE <= angle <= SELECT_ANGLE_RANGE
+                        )
+                        if is_swipe_right:
+                            target_id = (target_id + 1) % total_targets
+                            print(f"[選球] 切換目標 → 球員 {target_id} 的球")
+                            still_since = None  # 重置靜止計時，避免馬上進入預備
                         wrist_is_low = right_wrist.y > WRIST_LOW_THRESHOLD
                         if speed < STILL_THRESHOLD and wrist_is_low:
                             if still_since is None:
@@ -112,7 +124,8 @@ while cap.isOpened():
                                 state = STATE_READY  # 靜止夠久，進入預備完成
                                 print("[狀態] 預備完成，等待揮桿")
                         else:
-                            still_since = None  # 動了，重新計時
+                            if not is_swipe_right:  # 往右揮不重置靜止計時（上面已處理）
+                                still_since = None
 
                 elif state == STATE_READY:
                     if speed > SPEED_THRESHOLD:
@@ -122,14 +135,15 @@ while cap.isOpened():
 
                         payload = {
                             "speed": round(game_speed, 1),
-                            "angle": game_angle
+                            "angle": game_angle,
+                            "target_id": target_id
                         }
                         message = json.dumps(payload)
                         sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
 
                         print(f"[揮桿偵測] 發送 -> {message}")
-                        cv2.putText(image, "SWING DETECTED!", (10, 130),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
+                        cv2.putText(image, f"Target: Player {target_id}", (10, h - 50),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
 
                         last_swing_time = now
                         still_since = None

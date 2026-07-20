@@ -3,65 +3,65 @@ using System.Collections.Generic;
 
 public class ItemManager : MonoBehaviour
 {
-    // 1. ©w¸q©Ò¦³¹D¨ãºØÃş
+    // 1. ï½©wï½¸qï½©ï¾’ï½¦ï½³ï½¹Dï½¨ç¾²ï¾˜ï¾ƒï£²
     public enum ItemType
     {
         None,
-        MakeHeavy,       // Åı¹ï¤â²yÅÜ­«
-        ChangeTerrain,   // §ïÅÜ¦a§Î
-        BallFloat,       // ²yº}¯B
-        BallDisplace,    // ¸¨¦a«á¦ì²¾
-        HatTrick,        // ´U¤lÀ¸ªk
-        InvertControl    // ¤W¤U¥ª¥kÄA­Ë
+        MakeHeavy,       // ï¾…ï£±ï½¹ãƒ»ç®šyï¾…ï¾œï½­ï½«
+        ChangeTerrain,   // ï½§ãƒ»ï¾œï½¦aï½§ï¾
+        BallFloat,       // ï½²yï½º}ï½¯B
+        BallDisplace,    // ï½¸ï½¨ï½¦aï½«çš‹ãƒ»ï½¾
+        HatTrick,        // ï½´Uï½¤lï¾€ï½¸ï½ªk
+        InvertControl    // ï½¤Wï½¤Uï½¥ï½ªï½¥kï¾„Aï½­ï¾‹
     }
 
-    [Header("¡i­I¥]¨t²Î¡j")]
-    [SerializeField] private List<ItemType> myInventory = new List<ItemType>(); // ª±®a¾Ö¦³ªº¹D¨ã²M³æ
-    [SerializeField] private int maxInventorySize = 10; // ­I¥]®e¶q¤W­­
+    [Header("ï½¡iï½­Iï½¥]ï½¨tï½²ï¾ï½¡j")]
+    [SerializeField] private List<ItemType> myInventory = new List<ItemType>(); // ï½ªï½±ï½®aï½¾ï¾–ï½¦ï½³ï½ªï½ºï½¹Dï½¨ç¾‡Mï½³ãƒ»
+    [SerializeField] private int maxInventorySize = 10; // ï½­Iï½¥]ï½®eï½¶qï½¤Wï½­ï½­
 
-    [Header("¡i¦^¦Xª¬ºAÂê¡j")]
-    public bool isMyTurn = false; // ¥Ø«e¬O§_¬°¦Û¤vªº¦^¦X¡]´ú¸Õ®É¥i¦b­±ªO¤â°Ê¤Ä¿ï¡^
+    [Header("ï½¡iï½¦^ï½¦Xï½ªï½¬ï½ºAï¾‚é™j")]
+    public bool isMyTurn = false; // ï½¥ï¾˜ï½«eï½¬Oï½§_ï½¬ï½°ï½¦ï¾›ï½¤vï½ªï½ºï½¦^ï½¦Xï½¡]ï½´å¼´ï¾•ï½®ï¾‰ï½¥iï½¦bï½­ï½±ï½ªOï½¤ç®ï¾Šï½¤ï¾„ï½¿ãƒ»^
 
     /// <summary>
-    /// ¡i¥\¯à¤@¡GÀò±o¹D¨ã¡j²yºu¶i¹D¨ã½c®É©I¥s
+    /// ï½¡iï½¥\ï½¯çˆ¨@ï½¡Gï¾€î‡¨oï½¹Dï½¨ç½jï½²yï½ºuï½¶iï½¹Dï½¨ç¾¶cï½®ï¾‰ï½©Iï½¥s
     /// </summary>
     public void EarnRandomItem()
     {
         if (myInventory.Count >= maxInventorySize)
         {
-            Debug.Log("<color=yellow>¡i¹D¨ã¨t²Î¡j­I¥]¤wº¡¡AµLªkÀò±o·s¹D¨ã¡I</color>");
+            Debug.Log("<color=yellow>ï½¡iï½¹Dï½¨ç½Ÿtï½²ï¾ï½¡jï½­Iï½¥]ï½¤wï½ºï½¡ï½¡Aï½µLï½ªkï¾€î‡¨oï½·sï½¹Dï½¨ç½I</color>");
             return;
         }
 
-        // ÀH¾÷©â¤@­Ó¹D¨ã¡]±Æ°£ None¡^
+        // ï¾€Hï½¾î–Œç­…@ï½­ï¾“ï½¹Dï½¨ç½]ï½±ï¾†ï½°ï½£ Noneï½¡^
         ItemType randomItem = (ItemType)Random.Range(1, System.Enum.GetValues(typeof(ItemType)).Length);
         myInventory.Add(randomItem);
 
-        Debug.Log($"<color=green>¡i¹D¨ã¨t²Î¡jÀò±o¹D¨ã¡G¡i{randomItem}¡j¡I¥Ø«e­I¥]¼Æ¶q¡G{myInventory.Count}/{maxInventorySize}</color>");
+        Debug.Log($"<color=green>ï½¡iï½¹Dï½¨ç½Ÿtï½²ï¾ï½¡jï¾€î‡¨oï½¹Dï½¨ç½Gï½¡i{randomItem}ï½¡jï½¡Iï½¥ï¾˜ï½«eï½­Iï½¥]ï½¼ï¾†ï½¶qï½¡G{myInventory.Count}/{maxInventorySize}</color>");
     }
 
     /// <summary>
-    /// ¡i¥\¯à¤G¡G¨Ï¥Î¹D¨ã¡j¦b·Q­nªº®É¾÷¥D°Ê©I¥s¡]¥¼¨Ó¹ï±µ¤â¶Õ¡^
+    /// ï½¡iï½¥\ï½¯çˆ¨Gï½¡Gï½¨ï¾ï½¥ï¾ï½¹Dï½¨ç½jï½¦bï½·Qï½­nï½ªï½ºï½®ï¾‰ï½¾î–ˆDï½°ï¾Šï½©Iï½¥sï½¡]ï½¥ï½¼ï½¨ï¾“ï½¹ãƒ»ï½µï½¤ç­ï¾•ï½¡^
     /// </summary>
-    /// <param name="itemIndex">­n¨Ï¥Î­I¥]¸Ì²Ä´X­Ó¦ì¸mªº¹D¨ã (0, 1, 2)</param>
+    /// <param name="itemIndex">ï½­nï½¨ï¾ï½¥ï¾ï½­Iï½¥]ï½¸ï¾Œï½²ï¾„ï½´Xï½­ï¾“ï½¦ãƒ»mï½ªï½ºï½¹Dï½¨ãƒ»(0, 1, 2)</param>
     public void UseItemFromInventory(int itemIndex)
     {
         if (!isMyTurn)
         {
-            Debug.LogWarning("¡i¹D¨ã¨t²Î¡j¥Ø«e¬O¹ï¤âªº¦^¦X¡A§AµLªk¨Ï¥Î¹D¨ã¡I");
+            Debug.LogWarning("ï½¡iï½¹Dï½¨ç½Ÿtï½²ï¾ï½¡jï½¥ï¾˜ï½«eï½¬Oï½¹ãƒ»ç­±ï½ºï½¦^ï½¦Xï½¡Aï½§Aï½µLï½ªkï½¨ï¾ï½¥ï¾ï½¹Dï½¨ç½I");
             return;
         }
 
         if (itemIndex < 0 || itemIndex >= myInventory.Count)
         {
-            Debug.LogWarning("¡i¹D¨ã¨t²Î¡j¿ï¾Üªº­I¥]¦ì¸m¨S¦³¹D¨ã¡I");
+            Debug.LogWarning("ï½¡iï½¹Dï½¨ç½Ÿtï½²ï¾ï½¡jï½¿ãƒ»ï¾œï½ªï½ºï½­Iï½¥]ï½¦ãƒ»mï½¨Sï½¦ï½³ï½¹Dï½¨ç½I");
             return;
         }
 
         ItemType itemToUse = myInventory[itemIndex];
-        Debug.Log($"<color=cyan>¡i¹D¨ã¨t²Î¡j¦¨¥\¨Ï¥Î¹D¨ã¡G¡i{itemToUse}¡j¡I</color>");
+        //Debug.Log($"<color=cyan>ï½¡iï½¹Dï½¨ç½Ÿtï½²ï¾ï½¡jï½¦ï½¨ï½¥\ï½¨ï¾ï½¥ï¾ï½¹Dï½¨ç½Gï½¡i{itemToUse}ï½¡jï½¡I</color>");
 
-        // ¨Ï¥Î«á±N¹D¨ã±q­I¥]¤¤²¾°£
+        // ï½¨ï¾ï½¥ï¾ï½«ç›‚Nï½¹Dï½¨ç¾ˆqï½­Iï½¥]ï½¤ï½¤ï½²ï½¾ï½°ï½£
         myInventory.RemoveAt(itemIndex);
     }
 }

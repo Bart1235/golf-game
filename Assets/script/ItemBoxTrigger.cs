@@ -1,24 +1,24 @@
-using UnityEngine;
+ï»¿using UnityEngine;
 
 public class ItemBoxTrigger : MonoBehaviour
 {
-    [Header("¡iµo¥ú°Ï°ì³]©w¡j")]
-    [SerializeField] private float cooldownTime = 3f; // ½ò§¹¤§«á¡A­n¹L´X¬í¤~¯à¦A¦¸Ä²µo
+    [Header("ã€ç™¼å…‰å€åŸŸè¨­å®šã€‘")]
+    [SerializeField] private float cooldownTime = 3f; // è¸©å®Œä¹‹å¾Œï¼Œè¦éå¹¾ç§’æ‰èƒ½å†æ¬¡è§¸ç™¼
     private bool isReady = true;
 
     private void OnTriggerEnter(Collider other)
     {
-        // ÀË¬d¬O¤£¬O°ªº¸¤Ò²y¶i¤J°Ï°ì¡]¨Ï¥Î§A¤W¶g³]©wªº Tag "Ball"¡^
+        // æª¢æŸ¥æ˜¯ä¸æ˜¯é«˜çˆ¾å¤«çƒé€²å…¥å€åŸŸï¼ˆä½¿ç”¨ä½ ä¸Šé€±è¨­å®šçš„ Tag "Ball"ï¼‰
         if (isReady && other.CompareTag("Ball"))
         {
             ItemManager itemManager = other.GetComponent<ItemManager>();
 
             if (itemManager != null)
             {
-                // Ä²µoÀò±o¹D¨ã
+                // è§¸ç™¼ç²å¾—é“å…·
                 itemManager.EarnRandomItem();
 
-                // ¶i¤J§N«o®É¶¡¡A¼È®ÉÃö³¬Ä²µo¥\¯à¡]¦ıµo¥ú°Ï°ì¤£·|¦bµe­±¤W®ø¥¢¡^
+                // é€²å…¥å†·å»æ™‚é–“ï¼Œæš«æ™‚é—œé–‰è§¸ç™¼åŠŸèƒ½ï¼ˆä½†ç™¼å…‰å€åŸŸä¸æœƒåœ¨ç•«é¢ä¸Šæ¶ˆå¤±ï¼‰
                 StartCoroutine(TriggerCooldown());
             }
         }
@@ -29,6 +29,6 @@ public class ItemBoxTrigger : MonoBehaviour
         isReady = false;
         yield return new WaitForSeconds(cooldownTime);
         isReady = true;
-        Debug.Log($"¡i¹D¨ã°Ï°ì¡j{gameObject.name} ¤w­«¸m¡A¥i¦A¦¸Àò±o¹D¨ã¡I");
+        Debug.Log($"ã€é“å…·å€åŸŸã€‘{gameObject.name} å·²é‡ç½®ï¼Œå¯å†æ¬¡ç²å¾—é“å…·ï¼");
     }
 }

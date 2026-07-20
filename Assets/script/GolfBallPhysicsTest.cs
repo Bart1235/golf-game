@@ -1,31 +1,31 @@
-using UnityEngine;
+ï»¿using UnityEngine;
 
-// 1. ¦Û°Ê¨¾§b¡G½T«O±¾¤W¦¹¸}¥»ªºª«¥ó¤@©w¦³ Rigidbody¡A¨S¦³ªº¸Ü Unity ·|¦Û°Ê¸É¤W
+// 1. è‡ªå‹•é˜²å‘†ï¼šç¢ºä¿æ›ä¸Šæ­¤è…³æœ¬çš„ç‰©ä»¶ä¸€å®šæœ‰ Rigidbodyï¼Œæ²’æœ‰çš„è©± Unity æœƒè‡ªå‹•è£œä¸Š
 [RequireComponent(typeof(Rigidbody))]
 public class GolfBallPhysicsTest : MonoBehaviour
 {
     private Rigidbody rb;
 
-    // ¡i§U±ĞÀu¤Æ¶µ¡Gª¬ºAÂê¡j¥Î¨Ó°O¿ı²y¬O§_¥¿¦b­¸¦æ¡A¨¾¤î²y¦bªÅ¤¤®É¤S­«½Æ±µ¦¬À»²y«Ê¥]
+    // ã€åŠ©æ•™å„ªåŒ–é …ï¼šç‹€æ…‹é–ã€‘ç”¨ä¾†è¨˜éŒ„çƒæ˜¯å¦æ­£åœ¨é£›è¡Œï¼Œé˜²æ­¢çƒåœ¨ç©ºä¸­æ™‚åˆé‡è¤‡æ¥æ”¶æ“Šçƒå°åŒ…
     private bool isBallFlying = false;
 
-    // 2. Unity ¤º«Ø¯«©_¨ç¦¡¡G·í¸}¥»³Q±¾¤Wª«¥ó¡A©Î¦b Inspector ÂIÀ» Reset ®É·|¦Û°Ê°õ¦æ
-    // Åı§A¦A¤]¤£¥Î¤â°Ê¥h­±ªO½Õ¾ã­èÅé°Ñ¼Æ¡I
+    // 2. Unity å…§å»ºç¥å¥‡å‡½å¼ï¼šç•¶è…³æœ¬è¢«æ›ä¸Šç‰©ä»¶ï¼Œæˆ–åœ¨ Inspector é»æ“Š Reset æ™‚æœƒè‡ªå‹•åŸ·è¡Œ
+    // è®“ä½ å†ä¹Ÿä¸ç”¨æ‰‹å‹•å»é¢æ¿èª¿æ•´å‰›é«”åƒæ•¸ï¼
     void Reset()
     {
         rb = GetComponent<Rigidbody>();
         if (rb != null)
         {
-            rb.drag = 3.0f; // ¦Û°ÊÂê©wªÅ®ğªı¤O¡A±±¨îºu°Ê¶ZÂ÷
-            rb.angularDrag = 2.0f; // ¦Û°ÊÂê©w±ÛÂàªı¤O
-            rb.collisionDetectionMode = CollisionDetectionMode.Continuous; // ¦Û°ÊÂê©w³sÄò°»´ú¡A¹ı©³¨¾¬ï¦a¡I
-            Debug.Log($"<color=cyan>¡iª«²z¨¾§b¡j¤w¦Û°Ê¬° {gameObject.name} ³]©w³Ì¨Î Rigidbody °Ñ¼Æ¡I</color>");
+            rb.drag = 3.0f; // è‡ªå‹•é–å®šç©ºæ°£é˜»åŠ›ï¼Œæ§åˆ¶æ»¾å‹•è·é›¢
+            rb.angularDrag = 2.0f; // è‡ªå‹•é–å®šæ—‹è½‰é˜»åŠ›
+            rb.collisionDetectionMode = CollisionDetectionMode.Continuous; // è‡ªå‹•é–å®šé€£çºŒåµæ¸¬ï¼Œå¾¹åº•é˜²ç©¿åœ°ï¼
+            Debug.Log($"<color=cyan>ã€ç‰©ç†é˜²å‘†ã€‘å·²è‡ªå‹•ç‚º {gameObject.name} è¨­å®šæœ€ä½³ Rigidbody åƒæ•¸ï¼</color>");
         }
     }
 
     void Awake()
     {
-        // 3. ¦b¹CÀ¸°õ¦æªº¦Ê¸U¤À¤§¤@¬í¡A¦Û°Ê§ì¨ú¦Û¤v¨­¤Wªº­èÅé¡A§¹¥ş¤£»İ­n¥Î·Æ¹«¤â°Ê©ì¦²¸j©w
+        // 3. åœ¨éŠæˆ²åŸ·è¡Œçš„ç™¾è¬åˆ†ä¹‹ä¸€ç§’ï¼Œè‡ªå‹•æŠ“å–è‡ªå·±èº«ä¸Šçš„å‰›é«”ï¼Œå®Œå…¨ä¸éœ€è¦ç”¨æ»‘é¼ æ‰‹å‹•æ‹–æ›³ç¶å®š
         rb = GetComponent<Rigidbody>();
 
         if (rb != null)
@@ -37,84 +37,84 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
     void Start()
     {
-        // «O«ù­ì¥»ªº Start¡]­Y Awake ¤w¸g§ì¨ì¡A³o¸Ì·í§@Âù­««OÀI¡^
+        // ä¿æŒåŸæœ¬çš„ Startï¼ˆè‹¥ Awake å·²ç¶“æŠ“åˆ°ï¼Œé€™è£¡ç•¶ä½œé›™é‡ä¿éšªï¼‰
         if (rb == null) rb = GetComponent<Rigidbody>();
     }
 
     void Update()
     {
-        // ¡iª¬ºAÂê¦Û°Ê¸Ñ°£¾÷¨î¡j
-        // ¦pªG²y³Q§P©w¥¿¦b­¸¦æ¡A¦ı­èÅéªº¹B°Ê³t«×¤w¸g¤p©ó 0.05f¡]´X¥GÀR¤î¡^¡A´N¦Û°Ê¸ÑÂê
+        // ã€ç‹€æ…‹é–è‡ªå‹•è§£é™¤æ©Ÿåˆ¶ã€‘
+        // å¦‚æœçƒè¢«åˆ¤å®šæ­£åœ¨é£›è¡Œï¼Œä½†å‰›é«”çš„é‹å‹•é€Ÿåº¦å·²ç¶“å°æ–¼ 0.05fï¼ˆå¹¾ä¹éœæ­¢ï¼‰ï¼Œå°±è‡ªå‹•è§£é–
         if (isBallFlying && rb != null && !rb.isKinematic)
         {
             if (rb.velocity.magnitude < 0.05f)
             {
                 isBallFlying = false;
-                Debug.Log("¡iª«²z³qª¾¡j°ªº¸¤Ò²y¤w§¹¥şÀR¤î¡A¸ÑÂê³q°T¡A¥i¥H¶i¦æ¤U¤@¦¸´§±ì¡I");
+                Debug.Log("ã€ç‰©ç†é€šçŸ¥ã€‘é«˜çˆ¾å¤«çƒå·²å®Œå…¨éœæ­¢ï¼Œè§£é–é€šè¨Šï¼Œå¯ä»¥é€²è¡Œä¸‹ä¸€æ¬¡æ®æ¡¿ï¼");
             }
         }
     }
 
     public void ExecuteHit(float speed, float angle)
     {
-        // ¡i§U±ĞÀu¤Æ¶µ¡GÄdºIÀË¬d¡j¦pªG²yÁÙ¦b­¸¡Aª½±µ¸õ¥X¤£°õ¦æ¡A¹F¦¨¡uµo§¹¤@­Ó«Ê¥]°±¤î°»´ú¡vªº®ÄªG¡I
+        // ã€åŠ©æ•™å„ªåŒ–é …ï¼šæ””æˆªæª¢æŸ¥ã€‘å¦‚æœçƒé‚„åœ¨é£›ï¼Œç›´æ¥è·³å‡ºä¸åŸ·è¡Œï¼Œé”æˆã€Œç™¼å®Œä¸€å€‹å°åŒ…åœæ­¢åµæ¸¬ã€çš„æ•ˆæœï¼
         if (isBallFlying)
         {
-            Debug.LogWarning("¡i³q°TÂê©w¡j²yÁÙ¦b­¸¦æ©Î«e¤@±ì¥¼µ²§ô¡A©¿²¤¥»¦¸À»²y¸ê®Æ¡C");
+            Debug.LogWarning("ã€é€šè¨Šé–å®šã€‘çƒé‚„åœ¨é£›è¡Œæˆ–å‰ä¸€æ¡¿æœªçµæŸï¼Œå¿½ç•¥æœ¬æ¬¡æ“Šçƒè³‡æ–™ã€‚");
             return;
         }
 
-        Debug.Log($"¡iª«²z®Ö¤ß¡j¦¨¥\±µ¦¬À»²y¸ê®Æ¡I¤O¹D: {speed}, ¨¤«×: {angle}");
+        Debug.Log($"ã€ç‰©ç†æ ¸å¿ƒã€‘æˆåŠŸæ¥æ”¶æ“Šçƒè³‡æ–™ï¼åŠ›é“: {speed}, è§’åº¦: {angle}");
 
-        // ±Ò°Ê³q°TÂê¡AÂê©wÀ»²y
+        // å•Ÿå‹•é€šè¨Šé–ï¼Œé–å®šæ“Šçƒ
         isBallFlying = true;
 
-        // ¡i¬Û®eª©¡G­«¸m²yªº³t«×»Pª«²zª¬ºA¡j
-        // ±N linearVelocity §ï¬°¶Ç²Îªº velocity¡A§¹¬ü¸Ñ¨Mª©¥»½Ä¬ğ³ø¿ù¡I
+        // ã€ç›¸å®¹ç‰ˆï¼šé‡ç½®çƒçš„é€Ÿåº¦èˆ‡ç‰©ç†ç‹€æ…‹ã€‘
+        // å°‡ linearVelocity æ”¹ç‚ºå‚³çµ±çš„ velocityï¼Œå®Œç¾è§£æ±ºç‰ˆæœ¬è¡çªå ±éŒ¯ï¼
         rb.isKinematic = false;
-        transform.localScale = Vector3.one; // ­«¸m²yªºÅé¿n¡]¨¾¤î«e¤@±ì¶i¬}ÅÜ¤p«á¨S¦³«ì´_¡^
+        transform.localScale = Vector3.one; // é‡ç½®çƒçš„é«”ç©ï¼ˆé˜²æ­¢å‰ä¸€æ¡¿é€²æ´è®Šå°å¾Œæ²’æœ‰æ¢å¾©ï¼‰
         rb.velocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
 
-        // ¤T¨¤¨ç¼Æ¤½¦¡Âà´«
+        // ä¸‰è§’å‡½æ•¸å…¬å¼è½‰æ›
         float radian = angle * Mathf.Deg2Rad;
 
-        // ¤O¹D½Õ¾ã«Y¼Æ¡]¥Ø«e¤w·L½Õ¦Ü³Ì§¹¬üªº 0.1f¡^
+        // åŠ›é“èª¿æ•´ä¿‚æ•¸ï¼ˆç›®å‰å·²å¾®èª¿è‡³æœ€å®Œç¾çš„ 0.1fï¼‰
         float forceForward = speed * Mathf.Cos(radian) * 0.05f;
         float forceUp = speed * Mathf.Sin(radian) * 0.05f;
 
-        // ¡iºë·Ç¤è¦V¡j
-        // X ¶b¬° -forceForward¡]©¹¥ª«e¶i¡^
-        // Y ¶b¬° forceUp¡]©¹¤W­¸¡^
-        // Z ¶b¬° 0f
+        // ã€ç²¾æº–æ–¹å‘ã€‘
+        // X è»¸ç‚º -forceForwardï¼ˆå¾€å·¦å‰é€²ï¼‰
+        // Y è»¸ç‚º forceUpï¼ˆå¾€ä¸Šé£›ï¼‰
+        // Z è»¸ç‚º 0f
         Vector3 finalForce = new Vector3(-forceForward, forceUp, 0f);
 
-        // ¨Ï¥Î Impulse Àş¶¡¤O¹D§â²yºë·ÇÅF¥X¥h¡I
+        // ä½¿ç”¨ Impulse ç¬é–“åŠ›é“æŠŠçƒç²¾æº–è½Ÿå‡ºå»ï¼
         rb.AddForce(finalForce, ForceMode.Impulse);
     }
 
-    // ¡i§U±ĞÀu¤Æ¶µ¡G¶i¬}°°¸Ë»P§P©w¡j·í°ªº¸¤Ò²yºu¶i­è¤~³]©w¦n Is Trigger ªº Hole °Ï°ì®É¡AUnity ·|¦Û°ÊÄ²µo³o¬q
+    // ã€åŠ©æ•™å„ªåŒ–é …ï¼šé€²æ´å½è£èˆ‡åˆ¤å®šã€‘ç•¶é«˜çˆ¾å¤«çƒæ»¾é€²å‰›æ‰è¨­å®šå¥½ Is Trigger çš„ Hole å€åŸŸæ™‚ï¼ŒUnity æœƒè‡ªå‹•è§¸ç™¼é€™æ®µ
     void OnTriggerEnter(Collider other)
     {
-        // §P½Í¼²¨ìªºª«¥ó¦W¦r¬O¤£¬O¥s "Hole"
+        // åˆ¤è«‡æ’åˆ°çš„ç‰©ä»¶åå­—æ˜¯ä¸æ˜¯å« "Hole"
         if (other.gameObject.name == "Hole")
         {
-            Debug.Log("¡i¶i¬}§P©w¡j°ªº¸¤Ò²y¤w¦¨¥\ºu¤J²y¬}½d³ò¡I");
+            Debug.Log("ã€é€²æ´åˆ¤å®šã€‘é«˜çˆ¾å¤«çƒå·²æˆåŠŸæ»¾å…¥çƒæ´ç¯„åœï¼");
 
-            // 1. ²×·¥¸Ñªk¡Gª½±µ¶}±Ò Kinematic Âê©wª¬ºA¡A¤£¦A¤â°Ê°Ê¨ì³t«×¡A«OÃÒ 0 Äµ§i
+            // 1. çµ‚æ¥µè§£æ³•ï¼šç›´æ¥é–‹å•Ÿ Kinematic é–å®šç‹€æ…‹ï¼Œä¸å†æ‰‹å‹•å‹•åˆ°é€Ÿåº¦ï¼Œä¿è­‰ 0 è­¦å‘Š
             if (rb != null)
             {
                 rb.isKinematic = true;
             }
 
-            // 2. µøÄ±°°¸Ë¡G±N²yªº¦ì¸m²¾¨ì Hole ª«¥óªº¤¤¤ß¡A¨Ã©¹¦a­±¤U¨I 0.05 ¤½¤Ø¼ÒÀÀ±¼¶i¬}¸Ìªº·PÄ±
+            // 2. è¦–è¦ºå½è£ï¼šå°‡çƒçš„ä½ç½®ç§»åˆ° Hole ç‰©ä»¶çš„ä¸­å¿ƒï¼Œä¸¦å¾€åœ°é¢ä¸‹æ²‰ 0.05 å…¬å°ºæ¨¡æ“¬æ‰é€²æ´è£¡çš„æ„Ÿè¦º
             Vector3 holePos = other.transform.position;
             transform.position = new Vector3(holePos.x, holePos.y - 0.05f, holePos.z);
 
-            // 3. µøÄ±°°¸Ë¡G±N²yµ¥¤ñ¨ÒÁY¤p¡A¼ÒÀÀ²y±¼¶i²`³B®Éªº»·ªñµøÄ±·P
+            // 3. è¦–è¦ºå½è£ï¼šå°‡çƒç­‰æ¯”ä¾‹ç¸®å°ï¼Œæ¨¡æ“¬çƒæ‰é€²æ·±è™•æ™‚çš„é è¿‘è¦–è¦ºæ„Ÿ
             transform.localScale = Vector3.one * 0.4f;
 
-            // À»²y¦¨¥\«á¡A¦P®É§â³q°TÂê¸Ñ¶}¡AÅıª±®a¥i¥H´ú¸Õ¤U¤@²y
+            // æ“ŠçƒæˆåŠŸå¾Œï¼ŒåŒæ™‚æŠŠé€šè¨Šé–è§£é–‹ï¼Œè®“ç©å®¶å¯ä»¥æ¸¬è©¦ä¸‹ä¸€çƒ
             isBallFlying = false;
         }
     }

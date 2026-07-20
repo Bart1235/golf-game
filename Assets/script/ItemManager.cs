@@ -1,67 +1,67 @@
-using UnityEngine;
+ï»¿using UnityEngine;
 using System.Collections.Generic;
 
 public class ItemManager : MonoBehaviour
 {
-    // 1. ©w¸q©Ò¦³¹D¨ãºØÃş
+    // 1. å®šç¾©æ‰€æœ‰é“å…·ç¨®é¡
     public enum ItemType
     {
         None,
-        MakeHeavy,       // Åı¹ï¤â²yÅÜ­«
-        ChangeTerrain,   // §ïÅÜ¦a§Î
-        BallFloat,       // ²yº}¯B
-        BallDisplace,    // ¸¨¦a«á¦ì²¾
-        HatTrick,        // ´U¤lÀ¸ªk
-        InvertControl    // ¤W¤U¥ª¥kÄA­Ë
+        MakeHeavy,       // è®“å°æ‰‹çƒè®Šé‡
+        ChangeTerrain,   // æ”¹è®Šåœ°å½¢
+        BallFloat,       // çƒæ¼‚æµ®
+        BallDisplace,    // è½åœ°å¾Œä½ç§»
+        HatTrick,        // å¸½å­æˆ²æ³•
+        InvertControl    // ä¸Šä¸‹å·¦å³é¡›å€’
     }
 
-    [Header("¡i­I¥]¨t²Î¡j")]
-    [SerializeField] private List<ItemType> myInventory = new List<ItemType>(); // ª±®a¾Ö¦³ªº¹D¨ã²M³æ
-    [SerializeField] private int maxInventorySize = 10; // ­I¥]®e¶q¤W­­
+    [Header("ã€èƒŒåŒ…ç³»çµ±ã€‘")]
+    [SerializeField] private List<ItemType> myInventory = new List<ItemType>(); // ç©å®¶æ“æœ‰çš„é“å…·æ¸…å–®
+    [SerializeField] private int maxInventorySize = 10; // èƒŒåŒ…å®¹é‡ä¸Šé™
 
-    [Header("¡i¦^¦Xª¬ºAÂê¡j")]
-    public bool isMyTurn = false; // ¥Ø«e¬O§_¬°¦Û¤vªº¦^¦X¡]´ú¸Õ®É¥i¦b­±ªO¤â°Ê¤Ä¿ï¡^
+    [Header("ã€å›åˆç‹€æ…‹é–ã€‘")]
+    public bool isMyTurn = false; // ç›®å‰æ˜¯å¦ç‚ºè‡ªå·±çš„å›åˆï¼ˆæ¸¬è©¦æ™‚å¯åœ¨é¢æ¿æ‰‹å‹•å‹¾é¸ï¼‰
 
     /// <summary>
-    /// ¡i¥\¯à¤@¡GÀò±o¹D¨ã¡j²yºu¶i¹D¨ã½c®É©I¥s
+    /// ã€åŠŸèƒ½ä¸€ï¼šç²å¾—é“å…·ã€‘çƒæ»¾é€²é“å…·ç®±æ™‚å‘¼å«
     /// </summary>
     public void EarnRandomItem()
     {
         if (myInventory.Count >= maxInventorySize)
         {
-            Debug.Log("<color=yellow>¡i¹D¨ã¨t²Î¡j­I¥]¤wº¡¡AµLªkÀò±o·s¹D¨ã¡I</color>");
+            Debug.Log("<color=yellow>ã€é“å…·ç³»çµ±ã€‘èƒŒåŒ…å·²æ»¿ï¼Œç„¡æ³•ç²å¾—æ–°é“å…·ï¼</color>");
             return;
         }
 
-        // ÀH¾÷©â¤@­Ó¹D¨ã¡]±Æ°£ None¡^
+        // éš¨æ©ŸæŠ½ä¸€å€‹é“å…·ï¼ˆæ’é™¤ Noneï¼‰
         ItemType randomItem = (ItemType)Random.Range(1, System.Enum.GetValues(typeof(ItemType)).Length);
         myInventory.Add(randomItem);
 
-        Debug.Log($"<color=green>¡i¹D¨ã¨t²Î¡jÀò±o¹D¨ã¡G¡i{randomItem}¡j¡I¥Ø«e­I¥]¼Æ¶q¡G{myInventory.Count}/{maxInventorySize}</color>");
+        Debug.Log($"<color=green>ã€é“å…·ç³»çµ±ã€‘ç²å¾—é“å…·ï¼šã€{randomItem}ã€‘ï¼ç›®å‰èƒŒåŒ…æ•¸é‡ï¼š{myInventory.Count}/{maxInventorySize}</color>");
     }
 
     /// <summary>
-    /// ¡i¥\¯à¤G¡G¨Ï¥Î¹D¨ã¡j¦b·Q­nªº®É¾÷¥D°Ê©I¥s¡]¥¼¨Ó¹ï±µ¤â¶Õ¡^
+    /// ã€åŠŸèƒ½äºŒï¼šä½¿ç”¨é“å…·ã€‘åœ¨æƒ³è¦çš„æ™‚æ©Ÿä¸»å‹•å‘¼å«ï¼ˆæœªä¾†å°æ¥æ‰‹å‹¢ï¼‰
     /// </summary>
-    /// <param name="itemIndex">­n¨Ï¥Î­I¥]¸Ì²Ä´X­Ó¦ì¸mªº¹D¨ã (0, 1, 2)</param>
+    /// <param name="itemIndex">è¦ä½¿ç”¨èƒŒåŒ…è£¡ç¬¬å¹¾å€‹ä½ç½®çš„é“å…· (0, 1, 2)</param>
     public void UseItemFromInventory(int itemIndex)
     {
         if (!isMyTurn)
         {
-            Debug.LogWarning("¡i¹D¨ã¨t²Î¡j¥Ø«e¬O¹ï¤âªº¦^¦X¡A§AµLªk¨Ï¥Î¹D¨ã¡I");
+            Debug.LogWarning("ã€é“å…·ç³»çµ±ã€‘ç›®å‰æ˜¯å°æ‰‹çš„å›åˆï¼Œä½ ç„¡æ³•ä½¿ç”¨é“å…·ï¼");
             return;
         }
 
         if (itemIndex < 0 || itemIndex >= myInventory.Count)
         {
-            Debug.LogWarning("¡i¹D¨ã¨t²Î¡j¿ï¾Üªº­I¥]¦ì¸m¨S¦³¹D¨ã¡I");
+            Debug.LogWarning("ã€é“å…·ç³»çµ±ã€‘é¸æ“‡çš„èƒŒåŒ…ä½ç½®æ²’æœ‰é“å…·ï¼");
             return;
         }
 
         ItemType itemToUse = myInventory[itemIndex];
-        Debug.Log($"<color=cyan>¡i¹D¨ã¨t²Î¡j¦¨¥\¨Ï¥Î¹D¨ã¡G¡i{itemToUse}¡j¡I</color>");
+        Debug.Log($"<color=cyan>ã€é“å…·ç³»çµ±ã€‘æˆåŠŸä½¿ç”¨é“å…·ï¼šã€{itemToUse}ã€‘ï¼</color>");
 
-        // ¨Ï¥Î«á±N¹D¨ã±q­I¥]¤¤²¾°£
+        // ä½¿ç”¨å¾Œå°‡é“å…·å¾èƒŒåŒ…ä¸­ç§»é™¤
         myInventory.RemoveAt(itemIndex);
     }
 }

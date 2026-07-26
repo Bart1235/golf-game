@@ -68,6 +68,8 @@ still_since = None       # 記錄「開始靜止」的時間點
 last_swing_time = 0
 prev_point = None
 prev_left       = None 
+last_sent_speed = 0.0  # 最後一次送出封包時的 speed 快照
+last_sent_angle = 0.0  # 最後一次送出封包時的 angle 快照
 # 狀態對應的提示文字與顏色
 STATE_UI = {
     STATE_WAITING:  ("請進入預備姿勢...", (200, 200, 0)),
@@ -106,16 +108,15 @@ while cap.isOpened():
         right_wrist_history.append((right_wrist.x, right_wrist.y))
         left_wrist_history.append((left_wrist.x,   left_wrist.y))
 
-        # 🆕 計算平均值作為平滑後的座標（取代直接使用 right_wrist.x / left_wrist.y）
+        # 計算平均值作為平滑後座標
         smooth_rx = sum(p[0] for p in right_wrist_history) / len(right_wrist_history)
         smooth_ry = sum(p[1] for p in right_wrist_history) / len(right_wrist_history)
         smooth_lx = sum(p[0] for p in left_wrist_history)  / len(left_wrist_history)
         smooth_ly = sum(p[1] for p in left_wrist_history)  / len(left_wrist_history)
 
-        # 🆕 以下全部改用平滑後的座標（smooth_rx/ry/lx/ly），不再直接用 right_wrist.x 等原始值
         cur_point = (smooth_rx, smooth_ry, now)
         cur_left  = (smooth_lx, smooth_ly, now)
-        left_hand_raised = smooth_ly < CAM_HAND_HIGH_Y  # 🆕 改用 smooth_ly
+        left_hand_raised = smooth_ly < CAM_HAND_HIGH_Y 
 
         if left_hand_raised: # 左手舉高才進入攝影機控制邏輯
             cv2.putText(image, "CAM MODE", (w - 200, 40),
@@ -141,6 +142,8 @@ while cap.isOpened():
                             }
                             message = json.dumps(payload)
                             sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
+                            last_sent_speed = round(game_speed, 1)  # 存快照
+                            last_sent_angle = game_angle            # 存快照    
                             print(f"[攝影機] 發送 -> {message}")
                             last_cam_send_time = now # 更新上次發送時間
 
@@ -207,10 +210,10 @@ while cap.isOpened():
                         print("[狀態] 冷卻完成，請再次進入預備姿勢")
 
                 # 畫面顯示即時速度與角度
-                cv2.putText(image, f"Speed: {speed:.2f}", (10, 30),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
-                cv2.putText(image, f"Angle: {angle:.1f}", (10, 60),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+                cv2.putText(image, f"Last Speed: {last_sent_speed:.1f}", (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+                cv2.putText(image, f"Last Angle: {last_sent_angle:.1f}", (10, 60),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
 
         prev_point = cur_point
 
@@ -229,7 +232,7 @@ while cap.isOpened():
 
     cv2.putText(image, label, (10, h - 20),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-    cv2.putText(image, f"Target: Player {target_id}", (10, h - 50),  # 🆕 顯示目前選中的目標球
+    cv2.putText(image, f"Target: Player {target_id}", (10, h - 50),  # 顯示目前選中的目標球
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
     
     cv2.imshow('AI Golf Sensor', image)

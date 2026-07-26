@@ -1,121 +1,1026 @@
-﻿using UnityEngine;
+using UnityEngine;
 
-// 1. 自動防呆：確保掛上此腳本的物件一定有 Rigidbody，沒有的話 Unity 會自動補上
+/// <summary>
+/// 高爾夫球物理測試系統。
+///
+/// 此腳本負責：
+/// 1. 接收 MediaPipe／Python 傳入的揮桿資料。
+/// 2. 將感測器力道轉換成球的初始速度。
+/// 3. 控制球的飛行、落地、滾動與停止判定。
+/// 4. 防止球尚未停止時重複接受擊球。
+/// 5. 根據 target_id 判斷哪一顆球應該被擊出。
+///
+/// Python 傳入的 swing 封包格式：
+/// {
+///     "type": "swing",
+///     "speed": 0～100,
+///     "angle": -180～180,
+///     "target_id": 球的編號
+/// }
+///
+/// 注意：
+/// Python 的 angle 是手腕在攝影機畫面中的移動方向，
+/// 不是高爾夫球真正的起飛仰角。
+/// </summary>
 [RequireComponent(typeof(Rigidbody))]
+[RequireComponent(typeof(SphereCollider))]
 public class GolfBallPhysicsTest : MonoBehaviour
 {
+    #region 球的狀態
+
+    /// <summary>
+    /// 高爾夫球目前的物理狀態。
+    /// </summary>
+    private enum BallState
+    {
+        /// <summary>
+        /// 球已停止，可以接收下一次擊球。
+        /// </summary>
+        Ready,
+
+        /// <summary>
+        /// 球正在飛行、彈跳或滾動。
+        /// </summary>
+        Moving
+    }
+
+    /// <summary>
+    /// 球目前的狀態。
+    /// </summary>
+    private BallState currentState = BallState.Ready;
+
+    #endregion
+
+    #region 基本元件與球編號
+
+    /// <summary>
+    /// 此物件上的 Rigidbody。
+    /// </summary>
     private Rigidbody rb;
 
-    // 【助教優化項：狀態鎖】用來記錄球是否正在飛行，防止球在空中時又重複接收擊球封包
-    private bool isBallFlying = false;
+    [Header("球的基本設定")]
 
-    // 2. Unity 內建神奇函式：當腳本被掛上物件，或在 Inspector 點擊 Reset 時會自動執行
-    // 讓你再也不用手動去面板調整剛體參數！
-    void Reset()
+    [Tooltip(
+        "這顆球的編號。" +
+        "必須與 Python swing payload 中的 target_id 對應。"
+    )]
+    [SerializeField]
+    private int ballId = 0;
+
+    #endregion
+
+    #region MediaPipe 感測器輸入
+
+    [Header("MediaPipe 感測器輸入")]
+
+    [Tooltip(
+        "Python 傳入的最大遊戲力道。" +
+        "目前 swing_detector.py 將力道限制在 0～100。"
+    )]
+    [SerializeField, Min(0.01f)]
+    private float maximumSensorSpeed = 100f;
+
+    [Tooltip(
+        "低於此數值的感測器力道不會執行擊球。" +
+        "可用來過濾過小的錯誤輸入。"
+    )]
+    [SerializeField, Min(0f)]
+    private float minimumSensorSpeed = 1f;
+
+    [Tooltip(
+        "是否檢查 MediaPipe 傳入的手腕移動方向。" +
+        "初期測試建議先關閉，確認角度分布後再開啟。"
+    )]
+    [SerializeField]
+    private bool validateSensorAngle = false;
+
+    [Tooltip(
+        "預期的手腕移動方向角度。" +
+        "Python 中 0° 代表往攝影機畫面右方，" +
+        "180° 或 -180° 代表往畫面左方。"
+    )]
+    [SerializeField, Range(-180f, 180f)]
+    private float expectedSensorAngle = 0f;
+
+    [Tooltip(
+        "允許的手腕移動方向誤差。" +
+        "例如設定 60，代表預期角度正負 60° 內都可以接受。"
+    )]
+    [SerializeField, Range(0f, 180f)]
+    private float allowedSensorAngleError = 60f;
+
+    #endregion
+
+    #region 擊球參數
+
+    [Header("擊球設定")]
+
+    [Tooltip(
+        "高爾夫球真正的起飛仰角。" +
+        "這個角度不是直接使用 Python 傳入的 angle。"
+    )]
+    [SerializeField, Range(0f, 80f)]
+    private float launchAngle = 20f;
+
+    [Tooltip(
+        "當 Python 傳入 speed = 100 時，" +
+        "球所能得到的最大初始速度，單位為公尺／秒。"
+    )]
+    [SerializeField, Min(0f)]
+    private float maximumLaunchSpeed = 15f;
+
+    [Tooltip(
+        "將 Python 的感測器力道映射為球速比例。" +
+        "橫軸為正規化輸入力道 0～1，" +
+        "縱軸為實際球速比例 0～1。"
+    )]
+    [SerializeField]
+    private AnimationCurve powerCurve =
+        AnimationCurve.Linear(0f, 0f, 1f, 1f);
+
+    [Tooltip(
+        "目前測試用的固定水平擊球方向。" +
+        "原本場景往世界座標負 X 軸前進，" +
+        "所以預設為 (-1, 0, 0)。"
+    )]
+    [SerializeField]
+    private Vector3 testShotDirection = Vector3.left;
+
+    #endregion
+
+    #region Rigidbody 物理參數
+
+    [Header("Rigidbody 物理設定")]
+
+    [Tooltip(
+        "球在空中的線性阻尼。" +
+        "數值不宜太高，否則球在空中會快速減速。"
+    )]
+    [SerializeField, Min(0f)]
+    private float airDrag = 0.02f;
+
+    [Tooltip(
+        "球旋轉時受到的阻尼。" +
+        "數值越大，球的旋轉速度下降得越快。"
+    )]
+    [SerializeField, Min(0f)]
+    private float angularDrag = 0.05f;
+
+    [Tooltip(
+        "是否使用 Rigidbody 插值，" +
+        "使球在畫面上的移動更加平滑。"
+    )]
+    [SerializeField]
+    private bool useInterpolation = true;
+
+    #endregion
+
+    #region 地面滾動阻力
+
+    [Header("地面滾動阻力")]
+
+    [Tooltip(
+        "球接觸地面後，每秒減少多少沿著地面的速度。" +
+        "數值越高，球在地面上越快停止。"
+    )]
+    [SerializeField, Min(0f)]
+    private float rollingDeceleration = 0.8f;
+
+    [Tooltip(
+        "碰撞接觸點法線的 Y 值至少要達到此數值，" +
+        "才會被判定為地面。" +
+        "可以避免球撞到牆壁時被誤判為落地。"
+    )]
+    [SerializeField, Range(0f, 1f)]
+    private float minimumGroundNormalY = 0.4f;
+
+    [Tooltip(
+        "球暫時離開碰撞面後，仍保留接地狀態的時間。" +
+        "可以避免相鄰物理幀之間接地狀態反覆跳動。"
+    )]
+    [SerializeField, Min(0f)]
+    private float groundedGraceTime = 0.1f;
+
+    /// <summary>
+    /// 最近一次偵測到地面接觸的時間。
+    /// </summary>
+    private float lastGroundedTime = -999f;
+
+    /// <summary>
+    /// 最近一次有效地面接觸的法線。
+    /// 在斜坡上不一定等於 Vector3.up。
+    /// </summary>
+    private Vector3 groundNormal = Vector3.up;
+
+    #endregion
+
+    #region 停止判定
+
+    [Header("停止判定")]
+
+    [Tooltip(
+        "球的線速度低於此值時，" +
+        "視為接近停止。"
+    )]
+    [SerializeField, Min(0f)]
+    private float stopSpeed = 0.05f;
+
+    [Tooltip(
+        "球的角速度低於此值時，" +
+        "視為接近停止旋轉。"
+    )]
+    [SerializeField, Min(0f)]
+    private float stopAngularSpeed = 0.1f;
+
+    [Tooltip(
+        "球必須持續維持低線速度與低角速度多久，" +
+        "才會正式被判定為停止。"
+    )]
+    [SerializeField, Min(0f)]
+    private float stopDuration = 0.8f;
+
+    /// <summary>
+    /// 球目前已維持低速狀態的累計時間。
+    /// </summary>
+    private float stopTimer = 0f;
+
+    #endregion
+
+    #region 初始位置
+
+    /// <summary>
+    /// 球在遊戲開始時的位置。
+    /// 用於無參數 ResetBall()。
+    /// </summary>
+    private Vector3 initialPosition;
+
+    /// <summary>
+    /// 球在遊戲開始時的旋轉。
+    /// </summary>
+    private Quaternion initialRotation;
+
+    #endregion
+
+    #region Unity 初始化
+
+    /// <summary>
+    /// 第一次將腳本掛到物件上，
+    /// 或在 Inspector 對此元件執行 Reset 時呼叫。
+    ///
+    /// 此方法只提供建議的 Rigidbody 初始設定。
+    /// </summary>
+    private void Reset()
     {
-        rb = GetComponent<Rigidbody>();
-        if (rb != null)
+        Rigidbody body = GetComponent<Rigidbody>();
+
+        if (body == null)
         {
-            rb.drag = 3.0f; // 自動鎖定空氣阻力，控制滾動距離
-            rb.angularDrag = 2.0f; // 自動鎖定旋轉阻力
-            rb.collisionDetectionMode = CollisionDetectionMode.Continuous; // 自動鎖定連續偵測，徹底防穿地！
-            Debug.Log($"<color=cyan>【物理防呆】已自動為 {gameObject.name} 設定最佳 Rigidbody 參數！</color>");
-        }
-    }
-
-    void Awake()
-    {
-        // 3. 在遊戲執行的百萬分之一秒，自動抓取自己身上的剛體，完全不需要用滑鼠手動拖曳綁定
-        rb = GetComponent<Rigidbody>();
-
-        if (rb != null)
-        {
-            rb.drag = 3.0f;
-            rb.angularDrag = 2.0f;
-        }
-    }
-
-    void Start()
-    {
-        // 保持原本的 Start（若 Awake 已經抓到，這裡當作雙重保險）
-        if (rb == null) rb = GetComponent<Rigidbody>();
-    }
-
-    void Update()
-    {
-        // 【狀態鎖自動解除機制】
-        // 如果球被判定正在飛行，但剛體的運動速度已經小於 0.05f（幾乎靜止），就自動解鎖
-        if (isBallFlying && rb != null && !rb.isKinematic)
-        {
-            if (rb.velocity.magnitude < 0.05f)
-            {
-                isBallFlying = false;
-                Debug.Log("【物理通知】高爾夫球已完全靜止，解鎖通訊，可以進行下一次揮桿！");
-            }
-        }
-    }
-
-    public void ExecuteHit(float speed, float angle)
-    {
-        // 【助教優化項：攔截檢查】如果球還在飛，直接跳出不執行，達成「發完一個封包停止偵測」的效果！
-        if (isBallFlying)
-        {
-            Debug.LogWarning("【通訊鎖定】球還在飛行或前一桿未結束，忽略本次擊球資料。");
             return;
         }
 
-        Debug.Log($"【物理核心】成功接收擊球資料！力道: {speed}, 角度: {angle}");
+        // 真實高爾夫球質量約為 0.046 公斤。
+        body.mass = 0.045f;
 
-        // 啟動通訊鎖，鎖定擊球
-        isBallFlying = true;
+        // 空中阻力保持低值。
+        body.drag = 0.02f;
+        body.angularDrag = 0.05f;
 
-        // 【相容版：重置球的速度與物理狀態】
-        // 將 linearVelocity 改為傳統的 velocity，完美解決版本衝突報錯！
-        rb.isKinematic = false;
-        transform.localScale = Vector3.one; // 重置球的體積（防止前一桿進洞變小後沒有恢復）
+        // 高爾夫球必須受到 Unity 重力影響。
+        body.useGravity = true;
+
+        // 高速小球使用 Continuous Dynamic，
+        // 可降低穿過地面或薄碰撞體的機率。
+        body.collisionDetectionMode =
+            CollisionDetectionMode.ContinuousDynamic;
+
+        // 啟用插值，使畫面顯示較平滑。
+        body.interpolation =
+            RigidbodyInterpolation.Interpolate;
+    }
+
+    /// <summary>
+    /// 遊戲物件初始化時取得 Rigidbody，
+    /// 並套用 Inspector 中的物理設定。
+    /// </summary>
+    private void Awake()
+    {
+        rb = GetComponent<Rigidbody>();
+
+        if (rb == null)
+        {
+            Debug.LogError(
+                $"【高爾夫球物理】{gameObject.name} 找不到 Rigidbody。"
+            );
+
+            enabled = false;
+            return;
+        }
+
+        ApplyRigidbodySettings();
+
+        // 記錄球在場景中的初始位置與旋轉。
+        initialPosition = rb.position;
+        initialRotation = rb.rotation;
+
+        // 清除可能殘留的速度。
         rb.velocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
 
-        // 三角函數公式轉換
-        float radian = angle * Mathf.Deg2Rad;
+        /*
+         * 遊戲開始時先將球固定。
+         *
+         * 原因：
+         * 1. 避免球尚未接收到揮桿資料就因斜坡開始滑動。
+         * 2. 避免場景生成時碰撞體重疊造成球彈開。
+         * 3. 收到有效揮桿後才解除 Kinematic。
+         */
+        rb.isKinematic = true;
 
-        // 力道調整係數（目前已微調至最完美的 0.1f）
-        float forceForward = speed * Mathf.Cos(radian) * 0.05f;
-        float forceUp = speed * Mathf.Sin(radian) * 0.05f;
-
-        // 【精準方向】
-        // X 軸為 -forceForward（往左前進）
-        // Y 軸為 forceUp（往上飛）
-        // Z 軸為 0f
-        Vector3 finalForce = new Vector3(-forceForward, forceUp, 0f);
-
-        // 使用 Impulse 瞬間力道把球精準轟出去！
-        rb.AddForce(finalForce, ForceMode.Impulse);
+        currentState = BallState.Ready;
     }
 
-    // 【助教優化項：進洞偽裝與判定】當高爾夫球滾進剛才設定好 Is Trigger 的 Hole 區域時，Unity 會自動觸發這段
-    void OnTriggerEnter(Collider other)
+    /// <summary>
+    /// 將 Inspector 中的 Rigidbody 參數套用至球。
+    /// </summary>
+    private void ApplyRigidbodySettings()
     {
-        // 判談撞到的物件名字是不是叫 "Hole"
-        if (other.gameObject.name == "Hole")
+        rb.drag = airDrag;
+        rb.angularDrag = angularDrag;
+        rb.useGravity = true;
+
+        rb.collisionDetectionMode =
+            CollisionDetectionMode.ContinuousDynamic;
+
+        rb.interpolation = useInterpolation
+            ? RigidbodyInterpolation.Interpolate
+            : RigidbodyInterpolation.None;
+    }
+
+    #endregion
+
+    #region Unity 物理更新
+
+    /// <summary>
+    /// Unity 固定物理更新。
+    ///
+    /// Rigidbody 相關的持續計算應放在 FixedUpdate，
+    /// 不應放在一般的 Update。
+    /// </summary>
+    private void FixedUpdate()
+    {
+        if (rb == null)
         {
-            Debug.Log("【進洞判定】高爾夫球已成功滾入球洞範圍！");
+            return;
+        }
 
-            // 1. 終極解法：直接開啟 Kinematic 鎖定狀態，不再手動動到速度，保證 0 警告
-            if (rb != null)
-            {
-                rb.isKinematic = true;
-            }
+        // Ready 狀態下不需要持續進行物理處理。
+        if (currentState != BallState.Moving)
+        {
+            return;
+        }
 
-            // 2. 視覺偽裝：將球的位置移到 Hole 物件的中心，並往地面下沉 0.05 公尺模擬掉進洞裡的感覺
-            Vector3 holePos = other.transform.position;
-            transform.position = new Vector3(holePos.x, holePos.y - 0.05f, holePos.z);
+        // Kinematic 剛體不應執行移動物理處理。
+        if (rb.isKinematic)
+        {
+            return;
+        }
 
-            // 3. 視覺偽裝：將球等比例縮小，模擬球掉進深處時的遠近視覺感
-            transform.localScale = Vector3.one * 0.4f;
+        bool isGrounded =
+            Time.time - lastGroundedTime <= groundedGraceTime;
 
-            // 擊球成功後，同時把通訊鎖解開，讓玩家可以測試下一球
-            isBallFlying = false;
+        // 只有球接觸地面時才施加額外滾動阻力。
+        if (isGrounded)
+        {
+            ApplyRollingResistance();
+        }
+
+        // 每個物理幀檢查這一桿是否已經結束。
+        CheckBallStopped(isGrounded);
+    }
+
+    #endregion
+
+    #region 地面滾動處理
+
+    /// <summary>
+    /// 模擬球在地面上的額外滾動阻力。
+    ///
+    /// 此方法只減少沿著碰撞表面的速度，
+    /// 不會直接清除垂直於表面的速度。
+    ///
+    /// 因此：
+    /// 1. 球在平地上會逐漸減速。
+    /// 2. 球在斜坡上會沿斜坡方向減速。
+    /// 3. 不會因為滾動阻力而直接消除彈跳速度。
+    /// </summary>
+    private void ApplyRollingResistance()
+    {
+        if (rollingDeceleration <= 0f)
+        {
+            return;
+        }
+
+        // 取得球沿著碰撞表面移動的速度。
+        Vector3 planarVelocity =
+            Vector3.ProjectOnPlane(
+                rb.velocity,
+                groundNormal
+            );
+
+        // 取得垂直於碰撞表面的速度。
+        Vector3 normalVelocity =
+            rb.velocity - planarVelocity;
+
+        // 將沿地面的速度逐漸降低到零。
+        Vector3 reducedPlanarVelocity =
+            Vector3.MoveTowards(
+                planarVelocity,
+                Vector3.zero,
+                rollingDeceleration * Time.fixedDeltaTime
+            );
+
+        // 保留垂直接觸面的速度，
+        // 只替換沿地面的速度。
+        rb.velocity =
+            reducedPlanarVelocity + normalVelocity;
+    }
+
+    #endregion
+
+    #region 停止判定
+
+    /// <summary>
+    /// 判斷球是否已穩定停止。
+    ///
+    /// 球必須同時符合：
+    /// 1. 正在接觸地面。
+    /// 2. 線速度低於 stopSpeed。
+    /// 3. 角速度低於 stopAngularSpeed。
+    /// 4. 上述狀態持續 stopDuration 秒。
+    /// </summary>
+    private void CheckBallStopped(bool isGrounded)
+    {
+        // 球還在空中時，不應開始停止計時。
+        if (!isGrounded)
+        {
+            stopTimer = 0f;
+            return;
+        }
+
+        /*
+         * 使用 sqrMagnitude 而不是 magnitude，
+         * 可以避免每個物理幀執行平方根運算。
+         */
+        bool linearSpeedIsLow =
+            rb.velocity.sqrMagnitude <=
+            stopSpeed * stopSpeed;
+
+        bool angularSpeedIsLow =
+            rb.angularVelocity.sqrMagnitude <=
+            stopAngularSpeed * stopAngularSpeed;
+
+        if (!linearSpeedIsLow || !angularSpeedIsLow)
+        {
+            // 只要球再次明顯移動，就重新計時。
+            stopTimer = 0f;
+            return;
+        }
+
+        stopTimer += Time.fixedDeltaTime;
+
+        if (stopTimer >= stopDuration)
+        {
+            StopBall();
         }
     }
+
+    /// <summary>
+    /// 球穩定停止後執行。
+    /// </summary>
+    private void StopBall()
+    {
+        rb.velocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+
+        rb.Sleep();
+
+        /*
+         * 將停止後的球設為 Kinematic，
+         * 可以避免碰撞誤差造成球持續微小抖動。
+         *
+         * 下一次成功擊球時，
+         * ExecuteHitInternal() 會再次解除 Kinematic。
+         */
+        rb.isKinematic = true;
+
+        stopTimer = 0f;
+        currentState = BallState.Ready;
+
+        Debug.Log(
+            $"【物理通知】球 {ballId} 已停止，" +
+            "現在可以進行下一次揮桿。"
+        );
+    }
+
+    #endregion
+
+    #region 擊球公開函式
+
+    /// <summary>
+    /// 執行擊球的兩參數版本。
+    ///
+    /// 適用情況：
+    /// UDP 接收腳本已經先找到正確的目標球，
+    /// 然後直接呼叫該球的 ExecuteHit。
+    ///
+    /// sensorSpeed：
+    /// Python 傳入的遊戲化力道，範圍為 0～100。
+    ///
+    /// sensorAngle：
+    /// Python 傳入的手腕畫面移動方向，範圍為 -180～180。
+    /// </summary>
+    public void ExecuteHit(
+        float sensorSpeed,
+        float sensorAngle
+    )
+    {
+        ExecuteHitInternal(
+            sensorSpeed,
+            sensorAngle
+        );
+    }
+
+    /// <summary>
+    /// 執行擊球的三參數版本。
+    ///
+    /// 適用情況：
+    /// UDP 接收腳本將同一筆 swing 資料傳給所有球，
+    /// 每顆球自行比對 targetId。
+    ///
+    /// 只有 targetId 與此球的 ballId 相同時，
+    /// 才會真正執行擊球。
+    /// </summary>
+    public void ExecuteHit(
+        float sensorSpeed,
+        float sensorAngle,
+        int targetId
+    )
+    {
+        if (targetId != ballId)
+        {
+            return;
+        }
+
+        ExecuteHitInternal(
+            sensorSpeed,
+            sensorAngle
+        );
+    }
+
+    /// <summary>
+    /// 實際處理感測器資料與擊球物理。
+    /// </summary>
+    private void ExecuteHitInternal(
+        float sensorSpeed,
+        float sensorAngle
+    )
+    {
+        #region 擊球前檢查
+
+        if (rb == null)
+        {
+            Debug.LogError(
+                "【擊球失敗】找不到 Rigidbody。"
+            );
+
+            return;
+        }
+
+        // 球尚未停止時，忽略新的 UDP 揮桿資料。
+        if (currentState == BallState.Moving)
+        {
+            Debug.LogWarning(
+                $"【通訊鎖定】球 {ballId} 仍在移動，" +
+                "忽略本次擊球資料。"
+            );
+
+            return;
+        }
+
+        // 防止 UDP 或 JSON 中出現 NaN、Infinity。
+        if (!IsFinite(sensorSpeed) ||
+            !IsFinite(sensorAngle))
+        {
+            Debug.LogWarning(
+                "【資料錯誤】感測器速度或角度包含 " +
+                "NaN／Infinity。"
+            );
+
+            return;
+        }
+
+        // 避免 maximumSensorSpeed 為零造成除以零。
+        if (maximumSensorSpeed <= 0f)
+        {
+            Debug.LogError(
+                "【設定錯誤】Maximum Sensor Speed 必須大於 0。"
+            );
+
+            return;
+        }
+
+        #endregion
+
+        #region 感測器資料整理
+
+        /*
+         * Python 端已經使用：
+         *
+         * game_speed = min(speed * 30, 100)
+         *
+         * 將力道限制在 0～100。
+         *
+         * Unity 端仍再次 Clamp，
+         * 避免收到異常或手動偽造的 UDP 封包。
+         */
+        sensorSpeed = Mathf.Clamp(
+            sensorSpeed,
+            0f,
+            maximumSensorSpeed
+        );
+
+        /*
+         * 將任何角度統一整理成 -180～180。
+         *
+         * 例如：
+         * 270° 會被整理成 -90°。
+         * 360° 會被整理成 0°。
+         */
+        sensorAngle = Mathf.DeltaAngle(
+            0f,
+            sensorAngle
+        );
+
+        if (sensorSpeed < minimumSensorSpeed)
+        {
+            Debug.LogWarning(
+                $"【擊球忽略】輸入力道過低：" +
+                $"{sensorSpeed:F1}"
+            );
+
+            return;
+        }
+
+        #endregion
+
+        #region 揮桿方向驗證
+
+        /*
+         * swing_detector.py 的 angle 計算：
+         *
+         * angle = degrees(atan2(-dy, dx))
+         *
+         * 其意義為：
+         *   0°：往畫面右方
+         *  90°：往畫面上方
+         * -90°：往畫面下方
+         * ±180°：往畫面左方
+         *
+         * 這只是手腕在攝影機畫面中的移動方向，
+         * 不能直接作為球的起飛仰角。
+         */
+        if (validateSensorAngle)
+        {
+            float angleError = Mathf.Abs(
+                Mathf.DeltaAngle(
+                    expectedSensorAngle,
+                    sensorAngle
+                )
+            );
+
+            if (angleError > allowedSensorAngleError)
+            {
+                Debug.LogWarning(
+                    "【揮桿方向錯誤】\n" +
+                    $"感測器角度：{sensorAngle:F1}°\n" +
+                    $"預期角度：{expectedSensorAngle:F1}°\n" +
+                    $"角度誤差：{angleError:F1}°\n" +
+                    $"允許誤差：±{allowedSensorAngleError:F1}°"
+                );
+
+                return;
+            }
+        }
+
+        #endregion
+
+        #region 將感測器力道轉換為球速
+
+        /*
+         * 將 Python 的 0～100 力道正規化為 0～1。
+         *
+         * 例如：
+         * speed = 0   → normalizedPower = 0
+         * speed = 50  → normalizedPower = 0.5
+         * speed = 100 → normalizedPower = 1
+         */
+        float normalizedPower =
+            Mathf.Clamp01(
+                sensorSpeed / maximumSensorSpeed
+            );
+
+        /*
+         * 使用 AnimationCurve 調整力道手感。
+         *
+         * 例如可以做成：
+         * 1. 低力道更柔和。
+         * 2. 中力道較容易控制。
+         * 3. 高力道提升更明顯。
+         *
+         * 如果 powerCurve 意外為 null，
+         * 則直接使用線性的 normalizedPower。
+         */
+        float curvedPower = normalizedPower;
+
+        if (powerCurve != null)
+        {
+            curvedPower = Mathf.Clamp01(
+                powerCurve.Evaluate(normalizedPower)
+            );
+        }
+
+        // 將 0～1 力道比例轉換為實際初始球速。
+        float ballLaunchSpeed =
+            curvedPower * maximumLaunchSpeed;
+
+        #endregion
+
+        #region 計算球的擊出方向
+
+        /*
+         * 移除 testShotDirection 的垂直分量，
+         * 確保此向量只負責水平擊球方向。
+         */
+        Vector3 horizontalDirection =
+            Vector3.ProjectOnPlane(
+                testShotDirection,
+                Vector3.up
+            );
+
+        if (horizontalDirection.sqrMagnitude < 0.0001f)
+        {
+            Debug.LogError(
+                "【擊球失敗】Test Shot Direction " +
+                "不可以是零向量或純垂直方向。"
+            );
+
+            return;
+        }
+
+        horizontalDirection.Normalize();
+
+        /*
+         * launchAngle 才是球真正的起飛仰角。
+         *
+         * Python 傳入的 sensorAngle 只用於判斷
+         * 使用者是否朝預期方向揮動手腕。
+         */
+        float launchRadians =
+            launchAngle * Mathf.Deg2Rad;
+
+        // 將總初速度拆成水平與垂直速度。
+        float horizontalSpeed =
+            ballLaunchSpeed *
+            Mathf.Cos(launchRadians);
+
+        float verticalSpeed =
+            ballLaunchSpeed *
+            Mathf.Sin(launchRadians);
+
+        // 組合高爾夫球最終的初始速度向量。
+        Vector3 initialVelocity =
+            horizontalDirection * horizontalSpeed +
+            Vector3.up * verticalSpeed;
+
+        #endregion
+
+        #region 執行擊球
+
+        // 先切換狀態，避免同一時間再次接受擊球。
+        currentState = BallState.Moving;
+
+        stopTimer = 0f;
+
+        /*
+         * 清除前一次的接地紀錄。
+         *
+         * 否則球剛起飛時可能還會在 groundedGraceTime 內
+         * 被誤認為仍在接觸地面。
+         */
+        lastGroundedTime = -999f;
+        groundNormal = Vector3.up;
+
+        // 解除固定狀態，重新參與 Unity 物理模擬。
+        rb.isKinematic = false;
+        rb.WakeUp();
+
+        // 清除上一桿可能殘留的速度與旋轉。
+        rb.velocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+
+        /*
+         * 這裡直接設定初始速度，
+         * 而不是使用 AddForce(..., ForceMode.Impulse)。
+         *
+         * 原因：
+         * Python 傳入的 speed 是攝影機畫面中的手腕移動速度，
+         * 經過遊戲化映射後得到的 0～100 數值。
+         *
+         * 它不是：
+         * 1. 牛頓。
+         * 2. 牛頓秒。
+         * 3. 真實球桿速度。
+         *
+         * 直接映射到 m/s 的優點：
+         * 1. 比較容易校正球的飛行距離。
+         * 2. Rigidbody Mass 改變時，擊球距離不會跟著改變。
+         * 3. MediaPipe 數值與遊戲結果之間更穩定。
+         *
+         * 球被擊出後的重力、碰撞、反彈與摩擦，
+         * 仍然由 Unity 物理引擎負責計算。
+         */
+        rb.velocity = initialVelocity;
+
+        Debug.Log(
+            "【物理核心】成功執行擊球！\n" +
+            $"球編號：{ballId}\n" +
+            $"感測器力道：{sensorSpeed:F1} / " +
+            $"{maximumSensorSpeed:F1}\n" +
+            $"感測器方向：{sensorAngle:F1}°\n" +
+            $"正規化力道：{normalizedPower:F3}\n" +
+            $"曲線調整後力道：{curvedPower:F3}\n" +
+            $"實際起飛角：{launchAngle:F1}°\n" +
+            $"球的初始速度：{ballLaunchSpeed:F2} m/s\n" +
+            $"初始速度向量：{initialVelocity}"
+        );
+
+        #endregion
+    }
+
+    #endregion
+
+    #region 球的位置重置
+
+    /// <summary>
+    /// 將球重置到遊戲開始時的位置與旋轉。
+    /// </summary>
+    public void ResetBall()
+    {
+        ResetBall(
+            initialPosition,
+            initialRotation
+        );
+    }
+
+    /// <summary>
+    /// 將球重置到指定位置，
+    /// 並使用遊戲開始時的旋轉。
+    /// </summary>
+    public void ResetBall(Vector3 position)
+    {
+        ResetBall(
+            position,
+            initialRotation
+        );
+    }
+
+    /// <summary>
+    /// 將球重置到指定位置與旋轉。
+    /// </summary>
+    public void ResetBall(
+        Vector3 position,
+        Quaternion rotation
+    )
+    {
+        if (rb == null)
+        {
+            Debug.LogError(
+                "【球體重置失敗】找不到 Rigidbody。"
+            );
+
+            return;
+        }
+
+        // 重置期間先停止物理模擬。
+        rb.isKinematic = true;
+
+        // 清除球目前的移動與旋轉。
+        rb.velocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+
+        // 直接透過 Rigidbody 設定位置與旋轉。
+        rb.position = position;
+        rb.rotation = rotation;
+
+        // 清除物理狀態資料。
+        stopTimer = 0f;
+        lastGroundedTime = -999f;
+        groundNormal = Vector3.up;
+
+        currentState = BallState.Ready;
+
+        Debug.Log(
+            $"【球體重置】球 {ballId} 已重置至 " +
+            $"{position}。"
+        );
+    }
+
+    #endregion
+
+    #region 地面碰撞偵測
+
+    /// <summary>
+    /// 球持續接觸 Collider 時由 Unity 呼叫。
+    ///
+    /// 此方法會檢查所有碰撞接觸點，
+    /// 找出可以視為地面的表面。
+    /// </summary>
+    private void OnCollisionStay(Collision collision)
+    {
+        for (int i = 0;
+             i < collision.contactCount;
+             i++)
+        {
+            ContactPoint contact =
+                collision.GetContact(i);
+
+            /*
+             * 法線 Y 值過低時，
+             * 通常代表球撞到接近垂直的牆面，
+             * 不應視為接觸地面。
+             */
+            if (contact.normal.y < minimumGroundNormalY)
+            {
+                continue;
+            }
+
+            // 記錄目前接觸面的法線。
+            groundNormal =
+                contact.normal.normalized;
+
+            // 記錄最近一次接觸地面的時間。
+            lastGroundedTime =
+                Time.time;
+
+            /*
+             * 找到一個有效地面接觸點後即可結束。
+             * 不必繼續檢查其他接觸點。
+             */
+            break;
+        }
+    }
+
+    #endregion
+
+    #region 提供其他腳本查詢
+
+    /// <summary>
+    /// 回傳這顆球的編號。
+    /// </summary>
+    public int GetBallId()
+    {
+        return ballId;
+    }
+
+    /// <summary>
+    /// 回傳這顆球目前是否可以接受擊球。
+    /// </summary>
+    public bool CanHitBall()
+    {
+        return currentState ==
+               BallState.Ready;
+    }
+
+    /// <summary>
+    /// 回傳這顆球目前是否正在飛行、彈跳或滾動。
+    /// </summary>
+    public bool IsBallMoving()
+    {
+        return currentState ==
+               BallState.Moving;
+    }
+
+    /// <summary>
+    /// 判斷浮點數是否為有效有限數值。
+    ///
+    /// Unity 2022.3 使用的 .NET 環境不一定提供
+    /// float.IsFinite，因此自行組合 NaN 與 Infinity 判斷。
+    /// </summary>
+    private static bool IsFinite(float value)
+    {
+        return !float.IsNaN(value) &&
+               !float.IsInfinity(value);
+    }
+
+    #endregion
 }

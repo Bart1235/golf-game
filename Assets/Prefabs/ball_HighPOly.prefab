@@ -133,8 +133,8 @@ Rigidbody:
   m_GameObject: {fileID: 6973159760939930661}
   serializedVersion: 4
   m_Mass: 0.045
-  m_Drag: 0.2
-  m_AngularDrag: 0.1
+  m_Drag: 0.02
+  m_AngularDrag: 0.05
   m_CenterOfMass: {x: 0, y: 0, z: 0}
   m_InertiaTensor: {x: 1, y: 1, z: 1}
   m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
@@ -148,9 +148,9 @@ Rigidbody:
   m_ImplicitTensor: 1
   m_UseGravity: 1
   m_IsKinematic: 0
-  m_Interpolate: 0
+  m_Interpolate: 1
   m_Constraints: 0
-  m_CollisionDetection: 1
+  m_CollisionDetection: 2
 --- !u!114 &2476613782684158602
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -163,6 +163,48 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: defefb039b9199447a2da246798e4e33, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  ballId: 0
+  maximumSensorSpeed: 100
+  minimumSensorSpeed: 1
+  validateSensorAngle: 0
+  expectedSensorAngle: 0
+  allowedSensorAngleError: 60
+  launchAngle: 20
+  maximumLaunchSpeed: 15
+  powerCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 1
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  testShotDirection: {x: -1, y: 0, z: 0}
+  airDrag: 0.02
+  angularDrag: 0.05
+  useInterpolation: 1
+  rollingDeceleration: 0.8
+  minimumGroundNormalY: 0.4
+  groundedGraceTime: 0.1
+  stopSpeed: 0.05
+  stopAngularSpeed: 0.1
+  stopDuration: 0.8
 --- !u!114 &8924943670959056596
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -190,7 +232,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 3207810324
+  GlobalObjectIdHash: 2066360163
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
   ActiveSceneSynchronization: 0

@@ -11,6 +11,8 @@ using System.Collections.Concurrent;
 [Serializable]
 public class SwingData
 {
+    public string type;
+
     public float speed;
     public float angle;
     public int target_id;
@@ -97,10 +99,17 @@ public class NetworkPlayerController : NetworkBehaviour
         // 在主執行緒檢查是否有收到新的揮桿資料
         while (swingQueue.TryDequeue(out SwingData data))
         {
+            // 只處理真正的揮桿封包
+            if (data.type != "swing")
+                continue;
+
             Debug.Log($"[本機接收] 速度: {data.speed}, 角度: {data.angle}, 目標球: {data.target_id}");
 
-            // 呼叫伺服器處理打擊邏輯
-            SubmitSwingCommandServerRpc(data.speed, data.angle, data.target_id);
+            SubmitSwingCommandServerRpc(
+                data.speed,
+                data.angle,
+                data.target_id
+            );
         }
     }
 

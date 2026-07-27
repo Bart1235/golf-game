@@ -10,7 +10,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7549299173224717996}
   - component: {fileID: 6102726093267179454}
-  - component: {fileID: 4649013154252726402}
+  - component: {fileID: 1692861302868174971}
   m_Layer: 0
   m_Name: PlayerController
   m_TagString: Untagged
@@ -53,7 +53,7 @@ MonoBehaviour:
   SpawnWithObservers: 1
   DontDestroyWithOwner: 0
   AutoObjectParentSync: 1
---- !u!114 &4649013154252726402
+--- !u!114 &1692861302868174971
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -112,13 +112,31 @@ public class NetworkPlayerController : NetworkBehaviour
         // 檢查 GameManager 是否有這顆球的紀錄
         if (GameManager.Instance.playerBalls.TryGetValue(targetClientId, out Rigidbody targetBallRb))
         {
-            Debug.Log($"[伺服器] 正在對 玩家 {targetClientId} 的球施加打擊！力道: {speed}");
+            Debug.Log($"[伺服器] 正在處理 玩家 {targetClientId} 的揮桿！力道: {speed}");
 
-            // 將 Python 傳來的角度轉換為 Unity 的方向向量
-            Vector3 hitDirection = Quaternion.Euler(0, angle, 0) * Vector3.forward;
+            // 取得球上的 GolfBallPhysicsTest
+            GolfBallPhysicsTest ballPhysics =
+                targetBallRb.GetComponent<GolfBallPhysicsTest>();
 
-            // 施加物理力量
-            targetBallRb.AddForce(hitDirection * speed, ForceMode.Impulse);
+            if (ballPhysics == null)
+            {
+                Debug.LogError(
+                    $"[伺服器] 玩家 {targetClientId} 的球找不到 GolfBallPhysicsTest！"
+                );
+                return;
+            }
+
+            // 球尚未停止，不接受下一次擊球
+            if (!ballPhysics.CanHitBall())
+            {
+                Debug.LogWarning(
+                    $"[伺服器] 玩家 {targetClientId} 的球仍在移動，忽略此次揮桿。"
+                );
+                return;
+            }
+
+            // 真正的球物理由 GolfBallPhysicsTest 負責
+            ballPhysics.ExecuteHit(speed, angle, targetId);
         }
         else
         {

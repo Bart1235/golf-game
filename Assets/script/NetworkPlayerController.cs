@@ -116,6 +116,13 @@ public class NetworkPlayerController : NetworkBehaviour
     [ServerRpc]
     public void SubmitSwingCommandServerRpc(float speed, float angle, int targetId)
     {
+
+        if (OwnerClientId != GameManager.Instance.currentTurnPlayerId.Value)
+        {
+            Debug.LogWarning($"[伺服器擋下] 玩家 {OwnerClientId} 試圖在 玩家 {GameManager.Instance.currentTurnPlayerId.Value} 的回合揮桿！已拒絕。");
+            return; // 直接中斷
+        }
+
         ulong targetClientId = (ulong)targetId;
 
         // 檢查 GameManager 是否有這顆球的紀錄

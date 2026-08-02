@@ -520,6 +520,15 @@ public class GolfBallPhysicsTest : MonoBehaviour
             $"【物理通知】球 {ballId} 已停止，" +
             "現在可以進行下一次揮桿。"
         );
+
+        NetworkObject netObj = GetComponent<NetworkObject>();
+        if (netObj != null && netObj.IsServer)
+        {
+            if (GameManager.Instance != null)
+            {
+                GameManager.Instance.NextTurn();
+            }
+        }
     }
 
     #endregion

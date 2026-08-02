@@ -111,7 +111,18 @@ public class NetworkPlayerController : NetworkBehaviour
                 data.target_id
             );
         }
-    }
+        void Update()
+        {
+            if (!IsOwner) return;
+
+            // --- 測試用：按下空白鍵模擬揮桿 ---
+            if (Input.GetKeyDown(KeyCode.Space))
+            {
+                Debug.Log("[測試] 使用鍵盤發出揮桿指令");
+                // 隨便給個力道 50，角度 0，目標球 ID 就是自己的 OwnerClientId
+                SubmitSwingCommandServerRpc(50f, 0f, (int)OwnerClientId);
+            }
+        }
 
     [ServerRpc]
     public void SubmitSwingCommandServerRpc(float speed, float angle, int targetId)
@@ -126,7 +137,10 @@ public class NetworkPlayerController : NetworkBehaviour
         ulong targetClientId = (ulong)targetId;
 
         // 檢查 GameManager 是否有這顆球的紀錄
-        if (GameManager.Instance.playerBalls.TryGetValue(targetClientId, out Rigidbody targetBallRb))
+        // 【修改這裡】使用新版的安全獲取方法
+        Rigidbody targetBallRb = GameManager.Instance.GetPlayerBall(targetClientId);
+
+        if (targetBallRb != null)
         {
             Debug.Log($"[伺服器] 正在處理 玩家 {targetClientId} 的揮桿！力道: {speed}");
 
@@ -159,4 +173,3 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.LogWarning($"[伺服器] 找不到目標球！目標ID: {targetId}");
         }
     }
-}

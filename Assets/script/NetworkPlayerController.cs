@@ -7,12 +7,11 @@ using System.Threading;
 using System;
 using System.Collections.Concurrent;
 
-//解析Python傳來的JSON格式封包
+// 解析 Python 傳來的 JSON 格式封包
 [Serializable]
 public class SwingData
 {
     public string type;
-
     public float speed;
     public float angle;
     public int target_id;
@@ -29,7 +28,7 @@ public class NetworkPlayerController : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        // 只有當回合onwer才啟動UDP
+        // 只有當前玩家實體才啟動 UDP 監聽
         if (!IsOwner) return;
         StartUdpReceiver();
     }
@@ -68,13 +67,11 @@ public class NetworkPlayerController : NetworkBehaviour
 
                 // 解析 JSON 資料
                 SwingData swingData = JsonUtility.FromJson<SwingData>(text);
-
-                // 資料放進佇列 給主執行緒處理
                 swingQueue.Enqueue(swingData);
             }
             catch (SocketException)
             {
-                
+                // 執行緒關閉時的預期例外，不需特別處理
             }
         }
     }
@@ -96,12 +93,17 @@ public class NetworkPlayerController : NetworkBehaviour
     {
         if (!IsOwner) return;
 
+        // 測試用：按下空白鍵模擬揮桿
+        if (Input.GetKeyDown(KeyCode.Space))
+        {
+            Debug.Log("[測試] 使用鍵盤發出揮桿指令");
+            SubmitSwingCommandServerRpc(50f, 0f, (int)OwnerClientId);
+        }
+
         // 在主執行緒檢查是否有收到新的揮桿資料
         while (swingQueue.TryDequeue(out SwingData data))
         {
-            // 只處理真正的揮桿封包
-            if (data.type != "swing")
-                continue;
+            if (data.type != "swing") continue;
 
             Debug.Log($"[本機接收] 速度: {data.speed}, 角度: {data.angle}, 目標球: {data.target_id}");
 
@@ -111,61 +113,43 @@ public class NetworkPlayerController : NetworkBehaviour
                 data.target_id
             );
         }
-        void Update()
-        {
-            if (!IsOwner) return;
-
-            // --- 測試用：按下空白鍵模擬揮桿 ---
-            if (Input.GetKeyDown(KeyCode.Space))
-            {
-                Debug.Log("[測試] 使用鍵盤發出揮桿指令");
-                // 隨便給個力道 50，角度 0，目標球 ID 就是自己的 OwnerClientId
-                SubmitSwingCommandServerRpc(50f, 0f, (int)OwnerClientId);
-            }
-        }
+    }
 
     [ServerRpc]
     public void SubmitSwingCommandServerRpc(float speed, float angle, int targetId)
     {
-
+        // 防呆：檢查發出指令的玩家是否為當前回合玩家
         if (OwnerClientId != GameManager.Instance.currentTurnPlayerId.Value)
         {
             Debug.LogWarning($"[伺服器擋下] 玩家 {OwnerClientId} 試圖在 玩家 {GameManager.Instance.currentTurnPlayerId.Value} 的回合揮桿！已拒絕。");
-            return; // 直接中斷
+            return; 
         }
 
         ulong targetClientId = (ulong)targetId;
 
-        // 檢查 GameManager 是否有這顆球的紀錄
-        // 【修改這裡】使用新版的安全獲取方法
+        // 安全獲取目標球的 Rigidbody
         Rigidbody targetBallRb = GameManager.Instance.GetPlayerBall(targetClientId);
 
         if (targetBallRb != null)
         {
             Debug.Log($"[伺服器] 正在處理 玩家 {targetClientId} 的揮桿！力道: {speed}");
 
-            // 取得球上的 GolfBallPhysicsTest
-            GolfBallPhysicsTest ballPhysics =
-                targetBallRb.GetComponent<GolfBallPhysicsTest>();
+            GolfBallPhysicsTest ballPhysics = targetBallRb.GetComponent<GolfBallPhysicsTest>();
 
             if (ballPhysics == null)
             {
-                Debug.LogError(
-                    $"[伺服器] 玩家 {targetClientId} 的球找不到 GolfBallPhysicsTest！"
-                );
+                Debug.LogError($"[伺服器] 玩家 {targetClientId} 的球找不到 GolfBallPhysicsTest！");
                 return;
             }
 
-            // 球尚未停止，不接受下一次擊球
+            // 防呆：球尚未停止，不接受下一次擊球
             if (!ballPhysics.CanHitBall())
             {
-                Debug.LogWarning(
-                    $"[伺服器] 玩家 {targetClientId} 的球仍在移動，忽略此次揮桿。"
-                );
+                Debug.LogWarning($"[伺服器] 玩家 {targetClientId} 的球仍在移動，忽略此次揮桿。");
                 return;
             }
 
-            // 真正的球物理由 GolfBallPhysicsTest 負責
+            // 執行物理打擊
             ballPhysics.ExecuteHit(speed, angle, targetId);
         }
         else
@@ -173,3 +157,4 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.LogWarning($"[伺服器] 找不到目標球！目標ID: {targetId}");
         }
     }
+}

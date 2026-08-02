@@ -150,7 +150,7 @@ public class NetworkPlayerController : NetworkBehaviour
             }
 
             // 執行物理打擊
-            ballPhysics.ExecuteHit(speed, angle, targetId);
+            ballPhysics.ExecuteHit(speed, angle, OwnerClientId);
         }
         else
         {

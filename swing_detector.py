@@ -9,7 +9,27 @@ import json
 import math
 import time
 from collections import deque 
+def load_calibration():
+    try:
+        with open(CALIBRATION_FILE, "r", encoding="utf-8") as file:
+            saved_speed = float(json.load(file)["speed_max_raw"])
 
+        # 避免讀到不合理數值
+        return saved_speed if saved_speed > SPEED_MIN_RAW else None
+
+    except (FileNotFoundError, KeyError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def calculate_calibration_speed(speeds):
+    return sum(speeds) / len(speeds)
+
+
+def save_calibration(speed_max_raw):
+    os.makedirs(os.path.dirname(CALIBRATION_FILE), exist_ok=True)
+
+    with open(CALIBRATION_FILE, "w", encoding="utf-8") as file:
+        json.dump({"speed_max_raw": speed_max_raw}, file)
 # ===== UDP 設定 =====
 UDP_IP = "127.0.0.1"
 UDP_PORT = 5052
@@ -31,23 +51,27 @@ options = vision.PoseLandmarkerOptions(
     min_tracking_confidence=0.5,
 )
 landmarker = vision.PoseLandmarker.create_from_options(options)
-
-cap = cv2.VideoCapture(0)   # 正式用攝影機
-# cap = cv2.VideoCapture('swing.mp4')
-fps = cap.get(cv2.CAP_PROP_FPS) or 30
-frame_index = 0
-
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CALIBRATION_FILE = os.path.join(
+    BASE_DIR,
+    "UserSettings",
+    "swing_calibration.json"
+)
 RIGHT_WRIST = 16
+DEBUG_CALIBRATION = False
+DEBUG_CALIBRATION_SPEEDS = (3.8, 4.1, 4.0)
 LEFT_WRIST  = 15
 # ===== 參數設定（依現場測試調整） =====
 SPEED_THRESHOLD      = 1.2   # 超過這個速度才算「揮桿」
 SPEED_MIN_RAW        = 1.2   # 對應 SPEED_THRESHOLD
 SPEED_MAX_RAW        = 5.0   # 預估全力揮桿的 speed 值，需實測調整
 CALIBRATION_SWINGS   = 3     # 校正時需要的全力揮桿次數
+CALIBRATION_IMPACT_WINDOW = 0.2  # 進入低位擊球區間後，收集峰值的時間（秒）
 STILL_THRESHOLD      = 0.05  # 低於這個速度才算「靜止/預備中」
 READY_HOLD_TIME      = 1.5   # 需要靜止幾秒才算「預備完成」
 SWING_COOLDOWN       = 2.0   # 揮桿後冷卻幾秒才能進入下一次預備
 WRIST_LOW_THRESHOLD  = 0.6   # 手腕 Y 座標夠低 才進入預備
+WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.05  # 上桿時手腕需先離開低位區間
 SELECT_ANGLE_RANGE = 45   # 往右揮的角度容許誤差（-45° 到 45° 算往右）
 SELECT_SPEED_MIN   = 0.8  # 觸發選球的最低速度（比揮桿門檻低一點）
 total_targets      = 3    # 場上總共幾顆球可以選（跟組員 B 確認）
@@ -65,14 +89,30 @@ left_wrist_history   = deque(maxlen=SMOOTH_FRAMES)  # 左手腕歷史座標佇�
 STATE_CALIBRATING = "CALIBRATING" # 啟動校正中
 STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
 STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
+STATE_SWINGING = "SWINGING" # 已開始上桿，等待回到低位擊球區間
 STATE_COOLDOWN = "COOLDOWN" # 揮桿完成，冷卻中
-
-state = STATE_CALIBRATING
+saved_speed_max = load_calibration()
+speed_max_raw = (
+    saved_speed_max
+    if saved_speed_max is not None
+    else SPEED_MAX_RAW
+)
+state = (
+    STATE_WAITING
+    if saved_speed_max is not None
+    else STATE_CALIBRATING
+)
 still_since = None       # 記錄「開始靜止」的時間點
 last_swing_time = 0
 
 calibration_speeds = []
-speed_max_raw = SPEED_MAX_RAW
+calibration_is_capturing = False
+calibration_peak_speed = 0.0
+calibration_capture_started = None
+swing_is_capturing = False
+swing_peak_speed = 0.0
+swing_peak_angle = 0.0
+swing_capture_started = None
 prev_point = None
 prev_left       = None 
 last_sent_speed = 0.0  # 最後一次送出封包時的 speed 快照
@@ -81,6 +121,7 @@ last_sent_angle = 0.0  # 最後一次送出封包時的 angle 快照
 STATE_UI = {
     STATE_WAITING:  ("請進入預備姿勢...", (200, 200, 0)),
     STATE_READY:    ("預備完成！請揮桿", (0, 255, 0)),
+    STATE_SWINGING: ("揮桿中！回到低位擊球", (0, 255, 255)),
     STATE_COOLDOWN: ("揮桿完成，請重新預備", (0, 128, 255)),
     STATE_CALIBRATING: ("校正中：請全力揮桿", (0, 165, 255)),
 }
@@ -88,6 +129,27 @@ STATE_UI = {
 print("感測器啟動...")
 print(f"將透過 UDP 發送資料到 {UDP_IP}:{UDP_PORT}")
 print("按下鍵盤 'q' 鍵結束程式。")
+
+if DEBUG_CALIBRATION:
+    debug_state = STATE_CALIBRATING
+    debug_speeds = DEBUG_CALIBRATION_SPEEDS
+
+    print("[校正測試] 使用模擬速度，不會開啟攝影機或寫入校正檔。")
+    for index, speed in enumerate(debug_speeds, start=1):
+        print(f"[校正] 第 {index}/{CALIBRATION_SWINGS} 桿：{speed:.3f}")
+
+    speed_max_raw = calculate_calibration_speed(debug_speeds)
+    debug_state = STATE_WAITING
+    print(f"[校正完成] SPEED_MAX_RAW: {SPEED_MAX_RAW:.3f} -> {speed_max_raw:.3f}")
+    print(f"[校正測試] 狀態：{debug_state}")
+
+    sock.close()
+    raise SystemExit(0)
+
+cap = cv2.VideoCapture(0)   # 正式用攝影機
+# cap = cv2.VideoCapture('swing.mp4')
+fps = cap.get(cv2.CAP_PROP_FPS) or 30
+frame_index = 0
 
 while cap.isOpened():
     success, image = cap.read()
@@ -166,25 +228,47 @@ while cap.isOpened():
 
                 # ===== 狀態機邏輯 =====
                 if state == STATE_CALIBRATING:
-                    # 校正期間只紀錄原始速度，不傳送 swing UDP 封包
-                    if speed > SPEED_THRESHOLD and (now - last_swing_time) > SWING_COOLDOWN:
-                        calibration_speeds.append(speed)
-                        last_swing_time = now
+                    # 只在手腕位於低位擊球區間時收集速度，避免量到起揮速度。
+                    wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
 
-                        print(
-                            f"[校正] 第 {len(calibration_speeds)}/{CALIBRATION_SWINGS} 桿："
-                            f"{speed:.3f}"
-                        )
+                    if not calibration_is_capturing:
+                        if (
+                            wrist_is_low
+                            and speed > SPEED_THRESHOLD
+                            and (now - last_swing_time) > SWING_COOLDOWN
+                        ):
+                            calibration_is_capturing = True
+                            calibration_peak_speed = speed
+                            calibration_capture_started = now
+                            print("[校正] 偵測到低位揮桿，正在記錄擊球區間峰值...")
 
-                        if len(calibration_speeds) >= CALIBRATION_SWINGS:
-                            speed_max_raw = sum(calibration_speeds) / CALIBRATION_SWINGS
-                            state = STATE_WAITING
-                            still_since = None
+                    else:
+                        if wrist_is_low:
+                            calibration_peak_speed = max(calibration_peak_speed, speed)
+
+                        if (now - calibration_capture_started) >= CALIBRATION_IMPACT_WINDOW:
+                            calibration_speeds.append(calibration_peak_speed)
+                            last_swing_time = now
+                            calibration_is_capturing = False
+                            calibration_capture_started = None
 
                             print(
-                                f"[校正完成] SPEED_MAX_RAW: "
-                                f"{SPEED_MAX_RAW:.3f} -> {speed_max_raw:.3f}"
+                                f"[校正] 第 {len(calibration_speeds)}/{CALIBRATION_SWINGS} 桿"
+                                f"擊球區間峰值：{calibration_peak_speed:.3f}"
                             )
+
+                            if len(calibration_speeds) >= CALIBRATION_SWINGS:
+                                speed_max_raw = calculate_calibration_speed(calibration_speeds)
+                                state = STATE_WAITING
+                                still_since = None
+
+                                print(
+                                    f"[校正完成] SPEED_MAX_RAW: "
+                                    f"{SPEED_MAX_RAW:.3f} -> {speed_max_raw:.3f}"
+                                )
+                                save_calibration(speed_max_raw)
+
+                            calibration_peak_speed = 0.0
 
                 elif state == STATE_WAITING:
                     if (now - last_swing_time) > SWING_COOLDOWN:
@@ -208,30 +292,52 @@ while cap.isOpened():
                                 still_since = None
 
                 elif state == STATE_READY:
-                    if speed > SPEED_THRESHOLD:
-                        # 偵測到揮桿！
-                        normalized = (speed - SPEED_MIN_RAW) / (speed_max_raw - SPEED_MIN_RAW)
-                        normalized = max(0.0, min(1.0, normalized))   # 夾在 0~1
-                        game_speed = round((normalized ** 1.5) * 100, 1)  # 非線性映射
-                        game_angle = round(angle, 1)
+                    # 手腕先抬離低位，才視為開始上桿，避免起桿立即被判定為擊球。
+                    if smooth_ry < WRIST_RAISED_THRESHOLD:
+                        state = STATE_SWINGING
+                        print("[狀態] 偵測到上桿，等待回到低位擊球區間")
 
-                        payload = {
-                            "type": "swing",
-                            "speed": round(game_speed, 1),
-                            "angle": game_angle,
-                            "target_id": target_id
-                        }
-                        message = json.dumps(payload)
-                        sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
-                        last_sent_speed = game_speed
-                        last_sent_angle = game_angle
-                        print(f"[揮桿偵測] 發送 -> {message}")
-                        cv2.putText(image, f"Target: Player {target_id}", (10, h - 50),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
+                elif state == STATE_SWINGING:
+                    wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
 
-                        last_swing_time = now
-                        still_since = None
-                        state = STATE_COOLDOWN
+                    if not swing_is_capturing:
+                        if wrist_is_low and speed > SPEED_THRESHOLD:
+                            swing_is_capturing = True
+                            swing_peak_speed = speed
+                            swing_peak_angle = angle
+                            swing_capture_started = now
+                            print("[揮桿] 偵測到低位擊球，正在記錄峰值...")
+
+                    else:
+                        if wrist_is_low and speed > swing_peak_speed:
+                            swing_peak_speed = speed
+                            swing_peak_angle = angle
+
+                        if (now - swing_capture_started) >= CALIBRATION_IMPACT_WINDOW:
+                            normalized = (swing_peak_speed - SPEED_MIN_RAW) / (speed_max_raw - SPEED_MIN_RAW)
+                            normalized = max(0.0, min(1.0, normalized))
+                            game_speed = round((normalized ** 1.5) * 100, 1)
+                            game_angle = max(8.0, min(45.0, 20.0 + swing_peak_angle * 0.2))
+                            game_angle = round(game_angle, 1)
+
+                            payload = {
+                                "type": "swing",
+                                "speed": game_speed,
+                                "angle": game_angle,
+                                "target_id": target_id
+                            }
+                            message = json.dumps(payload)
+                            sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
+                            last_sent_speed = game_speed
+                            last_sent_angle = game_angle
+                            print(f"[揮桿偵測] 發送 -> {message}")
+
+                            last_swing_time = now
+                            still_since = None
+                            swing_is_capturing = False
+                            swing_peak_speed = 0.0
+                            swing_capture_started = None
+                            state = STATE_COOLDOWN
 
                 elif state == STATE_COOLDOWN:
                     if (now - last_swing_time) > SWING_COOLDOWN:
@@ -276,8 +382,21 @@ while cap.isOpened():
                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
     
     cv2.imshow('AI Golf Sensor', image)
-    if cv2.waitKey(1) & 0xFF == ord('q'):
+    key = cv2.waitKey(1) & 0xFF
+
+    if key == ord('q'):
         break
+
+    elif key == ord('r'):
+        calibration_speeds.clear()
+        speed_max_raw = SPEED_MAX_RAW
+        still_since = None
+        last_swing_time = 0
+        swing_is_capturing = False
+        swing_peak_speed = 0.0
+        swing_capture_started = None
+        state = STATE_CALIBRATING
+        print("[校正] 已重新開始校正，請全力揮桿三次。")
 
 cap.release()
 cv2.destroyAllWindows()

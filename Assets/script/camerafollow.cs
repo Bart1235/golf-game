@@ -13,7 +13,8 @@ public class CameraFollow : MonoBehaviour
 
     [Header("手勢旋轉瞄準設定")]
     [SerializeField] private float orbitSpeed = 45f;     // 手勢旋轉的速度 (度/秒)
-
+    [Header("鍵盤測試旋轉設定")]
+    [SerializeField] private float keyboardOrbitSpeed = 90f;
     private float currentYRotation = 0f; // 記錄當前的水平旋轉角度
 
     private void Awake()
@@ -35,6 +36,18 @@ public class CameraFollow : MonoBehaviour
         {
             ResetRotation();
         }
+        float keyboardRotation = 0f;
+
+        if (Input.GetKey(KeyCode.LeftArrow))
+        {
+            keyboardRotation = -1f;
+        }
+        else if (Input.GetKey(KeyCode.RightArrow))
+        {
+            keyboardRotation = 1f;
+        }
+
+currentYRotation += keyboardRotation * keyboardOrbitSpeed * Time.deltaTime;
 
         // 1. 將預設的 offset 以原點為中心旋轉指定的角度
         Quaternion rotation = Quaternion.Euler(0, currentYRotation, 0);

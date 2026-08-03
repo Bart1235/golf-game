@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using Unity.Netcode; //加入 Netcode 函式庫以支援 NetworkObject
 
 /// <summary>
@@ -664,10 +664,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
          * 270° 會被整理成 -90°。
          * 360° 會被整理成 0°。
          */
-        sensorAngle = Mathf.DeltaAngle(
-            0f,
-            sensorAngle
-        );
+        sensorAngle = Mathf.Clamp(sensorAngle, 8f, 45f);
 
         if (sensorSpeed < minimumSensorSpeed)
         {
@@ -794,7 +791,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
          * 使用者是否朝預期方向揮動手腕。
          */
         float launchRadians =
-            launchAngle * Mathf.Deg2Rad;
+            sensorAngle * Mathf.Deg2Rad;
 
         // 將總初速度拆成水平與垂直速度。
         float horizontalSpeed =
@@ -865,10 +862,9 @@ public class GolfBallPhysicsTest : MonoBehaviour
             $"球編號：{ballId}\n" +
             $"感測器力道：{sensorSpeed:F1} / " +
             $"{maximumSensorSpeed:F1}\n" +
-            $"感測器方向：{sensorAngle:F1}°\n" +
+            $"起飛仰角：{sensorAngle:F1}°\n" +
             $"正規化力道：{normalizedPower:F3}\n" +
             $"曲線調整後力道：{curvedPower:F3}\n" +
-            $"實際起飛角：{launchAngle:F1}°\n" +
             $"球的初始速度：{ballLaunchSpeed:F2} m/s\n" +
             $"初始速度向量：{initialVelocity}"
         );

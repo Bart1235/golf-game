@@ -11,10 +11,13 @@ public class CameraFollow : MonoBehaviour
 
     void LateUpdate()
     {
+        if (GameManager.Instance == null || !NetworkManager.Singleton.IsListening) return;
+
+        UpdateTargetToCurrentTurnBall();
+
         // 如果目前沒有目標，就執行尋找邏輯
         if (target == null)
         {
-            FindLocalPlayerBall();
             return; // 找到之前先不執行跟隨運算
         }
 
@@ -23,23 +26,16 @@ public class CameraFollow : MonoBehaviour
         transform.LookAt(target);
     }
 
-    private void FindLocalPlayerBall()
+    private void UpdateTargetToCurrentTurnBall()
     {
-        // 如果網路還沒啟動，就不浪費效能去搜尋
-        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening) return;
+        ulong currentTurnId = GameManager.Instance.currentTurnPlayerId.Value;
 
-        // 找出場景中所有的 NetworkObject
-        NetworkObject[] allNetObjs = FindObjectsOfType<NetworkObject>();
-        foreach (var netObj in allNetObjs)
+        Rigidbody activeBall = GameManager.Instance.GetPlayerBall(currentTurnId);
+
+        if (activeBall != null && target != activeBall.transform)
         {
-            // 條件 1：這顆球的網路所有權屬於本機玩家 (IsOwner == true)
-            // 條件 2：確保它抓到的是球，而不是同樣屬於玩家的 PlayerController (隱形遙控器)
-            if (netObj.IsOwner && netObj.gameObject.name.Contains("ball"))
-            {
-                target = netObj.transform;
-                Debug.Log("[攝影機] 已鎖定本機玩家的高爾夫球。");
-                break; // 找到就跳出迴圈
-            }
+            target = activeBall.transform;
+            Debug.Log($"[攝影機] 視角已切換至玩家 {currentTurnId} 的球。");
         }
     }
 }

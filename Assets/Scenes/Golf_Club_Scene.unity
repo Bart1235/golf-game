@@ -190,6 +190,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   ballPrefab: {fileID: 6973159760939930661, guid: c099ee113871de9408a3d43affa9ea6a, type: 3}
   teeStartPoint: {fileID: 1867954296}
+  targetHole: {fileID: 1345635934}
+  turnOrderList: 
+  currentRound:
+    m_InternalValue: 1
+  currentTurnPlayerId:
+    m_InternalValue: 0
 --- !u!4 &20456120 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2627328408576700593, guid: c10832dcc591770478454940ec04590a, type: 3}

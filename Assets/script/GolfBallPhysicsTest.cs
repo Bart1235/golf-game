@@ -1,4 +1,5 @@
 using UnityEngine;
+using Unity.Netcode; //加入 Netcode 函式庫以支援 NetworkObject
 
 /// <summary>
 /// 高爾夫球物理測試系統。
@@ -48,6 +49,11 @@ public class GolfBallPhysicsTest : MonoBehaviour
     /// 球目前的狀態。
     /// </summary>
     private BallState currentState = BallState.Ready;
+
+    //計分專用變數
+    private ulong currentStrikerId; // 紀錄這桿是「誰」打的
+    private float distToHoleBeforeHit; // 擊球前，球與洞口的距離
+    // ===========================================
 
     #endregion
 
@@ -520,6 +526,28 @@ public class GolfBallPhysicsTest : MonoBehaviour
             $"【物理通知】球 {ballId} 已停止，" +
             "現在可以進行下一次揮桿。"
         );
+
+        // 加入距離測量與算分通知機制
+        NetworkObject netObj = GetComponent<NetworkObject>();
+        if (netObj != null && NetworkManager.Singleton.IsServer)
+        {
+            if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
+            {
+                // 1. 測量擊球後的最新距離
+                float distAfterHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
+
+                // 2. 通知 GameManager 計算分數
+                GameManager.Instance.CalculateScore(currentStrikerId, netObj.OwnerClientId, distToHoleBeforeHit, distAfterHit);
+
+                // 3. 切換回合
+                GameManager.Instance.NextTurn();
+            }
+            else if (GameManager.Instance != null)
+            {
+                // 如果忘了放球洞，還是要能換回合不然遊戲會卡住
+                GameManager.Instance.NextTurn();
+            }
+        }
     }
 
     #endregion
@@ -527,53 +555,22 @@ public class GolfBallPhysicsTest : MonoBehaviour
     #region 擊球公開函式
 
     /// <summary>
-    /// 執行擊球的兩參數版本。
-    ///
-    /// 適用情況：
-    /// UDP 接收腳本已經先找到正確的目標球，
-    /// 然後直接呼叫該球的 ExecuteHit。
-    ///
-    /// sensorSpeed：
-    /// Python 傳入的遊戲化力道，範圍為 0～100。
-    ///
-    /// sensorAngle：
-    /// Python 傳入的手腕畫面移動方向，範圍為 -180～180。
-    /// </summary>
-    public void ExecuteHit(
-        float sensorSpeed,
-        float sensorAngle
-    )
-    {
-        ExecuteHitInternal(
-            sensorSpeed,
-            sensorAngle
-        );
-    }
-
-    /// <summary>
-    /// 執行擊球的三參數版本。
-    ///
-    /// 適用情況：
-    /// UDP 接收腳本將同一筆 swing 資料傳給所有球，
-    /// 每顆球自行比對 targetId。
-    ///
-    /// 只有 targetId 與此球的 ballId 相同時，
-    /// 才會真正執行擊球。
+    /// 執行擊球的全新版本
+    /// 
+    /// sensorSpeed： Python 傳入的遊戲化力道
+    /// sensorAngle： Python 傳入的手腕方向
+    /// strikerId：   發出這桿攻擊的玩家 ID
     /// </summary>
     public void ExecuteHit(
         float sensorSpeed,
         float sensorAngle,
-        int targetId
+        ulong strikerId
     )
     {
-        if (targetId != ballId)
-        {
-            return;
-        }
-
         ExecuteHitInternal(
             sensorSpeed,
-            sensorAngle
+            sensorAngle,
+            strikerId
         );
     }
 
@@ -582,7 +579,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
     /// </summary>
     private void ExecuteHitInternal(
         float sensorSpeed,
-        float sensorAngle
+        float sensorAngle,
+        ulong strikerId
     )
     {
         #region 擊球前檢查
@@ -630,6 +628,13 @@ public class GolfBallPhysicsTest : MonoBehaviour
         }
 
         #endregion
+
+        // 記錄打擊者身份，並測量擊球前與洞口的距離
+        currentStrikerId = strikerId;
+        if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
+        {
+            distToHoleBeforeHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
+        }
 
         #region 感測器資料整理
 
@@ -853,6 +858,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
         Debug.Log(
             "【物理核心】成功執行擊球！\n" +
+            $"打擊者：玩家 {strikerId}\n" +
             $"球編號：{ballId}\n" +
             $"感測器力道：{sensorSpeed:F1} / " +
             $"{maximumSensorSpeed:F1}\n" +

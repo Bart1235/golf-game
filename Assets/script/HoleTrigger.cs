@@ -1,6 +1,5 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
+using Unity.Netcode;
  
 public class HoleTrigger : MonoBehaviour
 {
@@ -8,14 +7,30 @@ public class HoleTrigger : MonoBehaviour
     
     private void OnTriggerEnter(Collider other)
     {
+        // 只讓伺服器來判定進洞，避免重複觸發
+        if (!NetworkManager.Singleton.IsServer) return;
+
         // 檢查進入Trigger的物件是不是球
         if (other.CompareTag(ballTag))
         {
-            Debug.Log("進洞了！");
-            OnBallEntered(other.gameObject);
+            // 抓取這顆球的網路物件，確認是誰的球
+            NetworkObject netObj = other.GetComponentInParent<NetworkObject>();
+            if (netObj != null)
+            {
+                ulong winnerId = netObj.OwnerClientId;
+                Debug.Log($"[系統公告] 恭喜！玩家 {winnerId} 的球進洞了！");
+
+                OnBallEntered(other.gameObject);
+
+                // 有人進洞了，結束遊戲
+                if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.OnBallHoleIn(winnerId);
+                }
+            }
         }
     }
-    
+
     private void OnBallEntered(GameObject ball)
     {
         // 之後可以在這裡加：

@@ -6,10 +6,13 @@ public class GameManager : NetworkBehaviour
 {
     public static GameManager Instance;
 
-    [Header("生成設定")]
+    [Header("遊戲設定")]
     public GameObject ballPrefab;
     public Transform teeStartPoint;
     public Transform targetHole;
+
+    [Tooltip("遊戲的最大回合數，達到此回合數若無人進洞則強制結算比分")]
+    public int maxRounds = 10;
 
     public Dictionary<ulong, Rigidbody> playerBalls = new Dictionary<ulong, Rigidbody>();
 
@@ -40,7 +43,6 @@ public class GameManager : NetworkBehaviour
 
     public override void OnNetworkSpawn()
     {
-        // 監聽回合改變事件 (當伺服器換人時，所有客戶端都會觸發此事件來切換隱身)
         currentTurnPlayerId.OnValueChanged += OnTurnChanged;
         currentRound.OnValueChanged += OnRoundChanged;
 
@@ -63,45 +65,55 @@ public class GameManager : NetworkBehaviour
 
     private void HandleClientConnected(ulong clientId)
     {
-        // 如果這個玩家 ID 已經有球了就直接中斷避免生成第二顆
+        // 玩家連線時，先只把他們加入名單並初始化分數，不直接生成球
+        if (!turnOrderList.Contains(clientId))
+        {
+            turnOrderList.Add(clientId);
+            playerScores[clientId] = 0f;
+
+            // 如果是第一位加入的玩家(通常是 Host)，直接設為當前回合，並先幫他生球
+            if (turnOrderList.Count == 1)
+            {
+                currentTurnPlayerId.Value = clientId;
+                SpawnBallForPlayer(clientId);
+            }
+
+            Debug.Log($"[伺服器] 玩家 {clientId} 加入房間。目前排序人數: {turnOrderList.Count}");
+        }
+    }
+
+    // 獨立的生成球函式
+    private void SpawnBallForPlayer(ulong clientId)
+    {
         if (playerBalls.ContainsKey(clientId)) return;
 
         Vector3 spawnPos = teeStartPoint != null ? teeStartPoint.position : new Vector3(0, 1, 0);
         GameObject newBall = Instantiate(ballPrefab, spawnPos, Quaternion.identity);
 
         NetworkObject netObj = newBall.GetComponent<NetworkObject>();
-
-        //將這顆球的所有權賦予給該連線玩家
         netObj.SpawnWithOwnership(clientId);
 
         Rigidbody ballRb = newBall.GetComponent<Rigidbody>();
         ballRb.velocity = Vector3.zero;
         ballRb.angularVelocity = Vector3.zero;
 
+        // 剛生成時強制鎖死物理，確保不會亂滾
+        ballRb.isKinematic = true;
+
         playerBalls[clientId] = ballRb;
-        turnOrderList.Add(clientId);
-        playerScores[clientId] = 0f;
 
-        if (turnOrderList.Count == 1)
-        {
-            currentTurnPlayerId.Value = clientId;
-        }
-
-        Debug.Log($"[伺服器] 玩家 {clientId} 加入。當前回合玩家: {currentTurnPlayerId.Value}");
+        Debug.Log($"[伺服器] 為玩家 {clientId} 生成了高爾夫球！");
 
         UpdateAllBallsVisibility();
     }
 
     public Rigidbody GetPlayerBall(ulong clientId)
     {
-        // 優先從字典找 (Server 端通常會直接命中)
         if (playerBalls.TryGetValue(clientId, out Rigidbody rb))
             return rb;
 
-        // 如果字典裡沒有，就從網路生成清單中掃描並緩存
         foreach (var netObj in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
         {
-            // 確保抓到的是球
             if (netObj.OwnerClientId == clientId && (netObj.gameObject.name.Contains("ball") || netObj.gameObject.name.Contains("Ball")))
             {
                 playerBalls[clientId] = netObj.GetComponent<Rigidbody>();
@@ -126,11 +138,9 @@ public class GameManager : NetworkBehaviour
                 bool isMyTurn = (netObj.OwnerClientId == activePlayerId);
                 bool shouldBeVisibleAndSolid = (round >= 2) || isMyTurn;
 
-                // 控制網格顯示 (使用 GetComponentsInChildren 確保有子物件模型也能隱藏)
                 MeshRenderer[] renderers = netObj.GetComponentsInChildren<MeshRenderer>();
                 foreach (var r in renderers) r.enabled = shouldBeVisibleAndSolid;
 
-                // 控制碰撞體 (關閉碰撞器以防物理擠壓)
                 Collider[] colliders = netObj.GetComponentsInChildren<Collider>();
                 foreach (var c in colliders) c.enabled = shouldBeVisibleAndSolid;
             }
@@ -139,19 +149,60 @@ public class GameManager : NetworkBehaviour
 
     public void NextTurn()
     {
-        if (!IsServer || turnOrderList.Count == 0) return;
+        if (!IsServer || turnOrderList.Count == 0 || isGameOver) return;
 
         int currentIndex = turnOrderList.IndexOf(currentTurnPlayerId.Value);
         int nextIndex = (currentIndex + 1) % turnOrderList.Count;
 
+        // 當nextIndex回到0代表所有人該回合已結束揮桿
         if (nextIndex == 0)
         {
+            // 檢查是否達到最大回合上限
+            if (currentRound.Value >= maxRounds)
+            {
+                Debug.Log($"[系統] 已達 {maxRounds} 回合上限！準備結算最終比分...");
+                EndGameByScore();
+                return; // 遊戲結束，不再換人
+            }
+
             currentRound.Value++;
             Debug.Log($"[系統] 進入第 {currentRound.Value} 回合！大亂鬥開始！");
         }
 
-        currentTurnPlayerId.Value = turnOrderList[nextIndex];
+        ulong nextPlayerId = turnOrderList[nextIndex];
+        currentTurnPlayerId.Value = nextPlayerId;
+
+        // 檢查換到的這名玩家是否已經有球，沒有就立刻生給他
+        if (!playerBalls.ContainsKey(nextPlayerId))
+        {
+            SpawnBallForPlayer(nextPlayerId);
+        }
+
         Debug.Log($"[回合結束] 現在輪到玩家 {currentTurnPlayerId.Value} 打擊！");
+    }
+
+    // 透過最高分結算遊戲
+    private void EndGameByScore()
+    {
+        if (isGameOver) return;
+        isGameOver = true;
+
+        ulong winnerId = 0;
+        float highestScore = float.MinValue;
+
+        // 找出分數最高的玩家
+        foreach (var kvp in playerScores)
+        {
+            if (kvp.Value > highestScore)
+            {
+                highestScore = kvp.Value;
+                winnerId = kvp.Key;
+            }
+            Debug.Log($"[結算] 玩家 {kvp.Key} 最終得分: {kvp.Value:F2}");
+        }
+
+        // 廣播給所有人因回合上限而勝利
+        GameOverClientRpc(winnerId, true);
     }
 
     public void CalculateScore(ulong strikerId, ulong targetBallId, float beforeDist, float afterDist)
@@ -162,33 +213,30 @@ public class GameManager : NetworkBehaviour
 
         if (strikerId == targetBallId)
         {
-            // 如果這是該玩家的第一桿，把起點設定為他的歷史最近距離
             if (!playerBestDistances.ContainsKey(strikerId))
             {
                 playerBestDistances[strikerId] = beforeDist;
             }
 
-            // 打自己的球：高水位線機制 (只獎勵突破歷史最近距離的進度)
             if (afterDist < playerBestDistances[strikerId])
             {
                 float validProgress = playerBestDistances[strikerId] - afterDist;
                 playerScores[strikerId] += validProgress;
-                playerBestDistances[strikerId] = afterDist; // 更新歷史紀錄
+                playerBestDistances[strikerId] = afterDist;
 
-                Debug.Log($"[計分] 玩家 {strikerId} 突破個人紀錄！有效推進 {validProgress:F2}。目前總分: {playerScores[strikerId]:F2}");
+                Debug.Log($"[計分] 玩家 {strikerId} 有效推進 {validProgress:F2}。目前總分: {playerScores[strikerId]:F2}");
             }
             else
             {
-                Debug.Log($"[計分] 玩家 {strikerId} 未突破歷史最近距離 ({playerBestDistances[strikerId]:F2})，本次打擊視為還債/無效推進，不加分。");
+                Debug.Log($"[計分] 玩家 {strikerId} 未突破歷史最近距離 ({playerBestDistances[strikerId]:F2})，本次打擊視為無效推進，不加分。");
             }
         }
         else
         {
-            // 打別人的球：打遠離洞口就扣分 (因為 distanceDiff 是負的，所以用 += 就是扣分)
             if (distanceDiff < 0)
             {
                 playerScores[strikerId] += distanceDiff;
-                Debug.Log($"[計分] 玩家 {strikerId} 惡意擊退別人的球，遭到懲罰！扣除 {Mathf.Abs(distanceDiff):F2} 分。目前總分: {playerScores[strikerId]:F2}");
+                Debug.Log($"[計分] 玩家 {strikerId} 擊退別人的球，遭到懲罰！扣除 {Mathf.Abs(distanceDiff):F2} 分。目前總分: {playerScores[strikerId]:F2}");
             }
         }
     }
@@ -198,14 +246,21 @@ public class GameManager : NetworkBehaviour
         if (isGameOver) return;
         isGameOver = true;
 
-        // 廣播給所有人，遊戲結束
-        GameOverClientRpc(winnerId);
+        // 廣播給所有人標記為率先進洞勝利
+        GameOverClientRpc(winnerId, false);
     }
 
     [ClientRpc]
-    private void GameOverClientRpc(ulong winnerId)
+    private void GameOverClientRpc(ulong winnerId, bool isTimeOut)
     {
-        Debug.Log($"遊戲結束！玩家 {winnerId} 率先進洞，獲得勝利！");
+        if (isTimeOut)
+        {
+            Debug.Log($" 遊戲結束！{maxRounds} 回合已滿，經比分結算，【玩家 {winnerId}】獲得勝利！");
+        }
+        else
+        {
+            Debug.Log($" 遊戲結束！【玩家 {winnerId}】率先進洞，獲得勝利！");
+        }
         // 這裡可以呼叫 UI 顯示勝利畫面
     }
 }

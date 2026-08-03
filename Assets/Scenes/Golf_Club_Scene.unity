@@ -191,6 +191,7 @@ MonoBehaviour:
   ballPrefab: {fileID: 6973159760939930661, guid: c099ee113871de9408a3d43affa9ea6a, type: 3}
   teeStartPoint: {fileID: 1867954296}
   targetHole: {fileID: 1345635934}
+  maxRounds: 10
   turnOrderList: 
   currentRound:
     m_InternalValue: 1
@@ -2809,8 +2810,9 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   target: {fileID: 0}
-  offset: {x: 2, y: 2, z: 0}
+  offset: {x: 0, y: 3, z: -7}
   smoothSpeed: 5
+  orbitSpeed: 45
 --- !u!4 &1135286678 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: bddec4cdbcc021e4aaa8aa575b2b2673, type: 3}

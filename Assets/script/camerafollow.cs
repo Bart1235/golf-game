@@ -1,13 +1,26 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using Unity.Netcode; // 必須引入 Netcode 才能判斷所有權
+using Unity.Netcode;
 
 public class CameraFollow : MonoBehaviour
 {
+    public static CameraFollow Instance; // 讓 PlayerController 可以呼叫
+
     [SerializeField] private Transform target;           // 要追蹤的球
-    [SerializeField] private Vector3 offset = new Vector3(0, 5, -8); // 相對偏移
+    [SerializeField] private Vector3 offset = new Vector3(0, 5, -8); // 預設相對偏移
     [SerializeField] private float smoothSpeed = 5f;     // 跟隨平滑度
+
+    [Header("手勢旋轉瞄準設定")]
+    [SerializeField] private float orbitSpeed = 45f;     // 手勢旋轉的速度 (度/秒)
+
+    private float currentYRotation = 0f; // 記錄當前的水平旋轉角度
+
+    private void Awake()
+    {
+        if (Instance == null) Instance = this;
+        else Destroy(gameObject);
+    }
 
     void LateUpdate()
     {
@@ -15,27 +28,57 @@ public class CameraFollow : MonoBehaviour
 
         UpdateTargetToCurrentTurnBall();
 
-        // 如果目前沒有目標，就執行尋找邏輯
-        if (target == null)
+        if (target == null) return;
+
+        // 鍵盤測試：按下 R 鍵可手動重置旋轉視角
+        if (Input.GetKeyDown(KeyCode.R))
         {
-            return; // 找到之前先不執行跟隨運算
+            ResetRotation();
         }
 
-        Vector3 desiredPosition = target.position + offset;
+        // 1. 將預設的 offset 以原點為中心旋轉指定的角度
+        Quaternion rotation = Quaternion.Euler(0, currentYRotation, 0);
+        Vector3 rotatedOffset = rotation * offset;
+
+        // 2. 最終目標位置 = 球的位置 + 旋轉後的偏移
+        Vector3 desiredPosition = target.position + rotatedOffset;
+
+        // 3. 平滑移動攝影機
         transform.position = Vector3.Lerp(transform.position, desiredPosition, smoothSpeed * Time.deltaTime);
+
+        // 4. 讓攝影機永遠看著球
         transform.LookAt(target);
     }
 
     private void UpdateTargetToCurrentTurnBall()
     {
         ulong currentTurnId = GameManager.Instance.currentTurnPlayerId.Value;
-
         Rigidbody activeBall = GameManager.Instance.GetPlayerBall(currentTurnId);
 
         if (activeBall != null && target != activeBall.transform)
         {
             target = activeBall.transform;
+            ResetRotation(); // 換人打擊時，視角旋轉歸零
             Debug.Log($"[攝影機] 視角已切換至玩家 {currentTurnId} 的球。");
         }
+    }
+
+    /// <summary>
+    /// 由 NetworkPlayerController 接收到 UDP 封包後呼叫
+    /// moveDelta: 來自 Python 的 0~1 速度值 (正為右，負為左)
+    /// </summary>
+    public void MoveCamera(float moveDelta)
+    {
+        // 將接收到的速度轉換為角度旋轉。
+        // 當 moveDelta 是正數(右手勢)，增加角度讓鏡頭右轉；反之左轉。
+        currentYRotation += moveDelta * orbitSpeed * Time.deltaTime;
+    }
+
+    /// <summary>
+    /// 將視角旋轉量歸零，回到正後方
+    /// </summary>
+    public void ResetRotation()
+    {
+        currentYRotation = 0f;
     }
 }

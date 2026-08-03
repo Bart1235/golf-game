@@ -145,9 +145,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         AnimationCurve.Linear(0f, 0f, 1f, 1f);
 
     [Tooltip(
-        "目前測試用的固定水平擊球方向。" +
-        "原本場景往世界座標負 X 軸前進，" +
-        "所以預設為 (-1, 0, 0)。"
+        "測試用的防呆擊球方向，當找不到攝影機時使用。"
     )]
     [SerializeField]
     private Vector3 testShotDirection = Vector3.left;
@@ -765,26 +763,26 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
         #endregion
 
-        #region 計算球的擊出方向
+        #region 計算球的擊出方向 (修改處 460 - 478)
 
         /*
-         * 移除 testShotDirection 的垂直分量，
-         * 確保此向量只負責水平擊球方向。
+         * 讓打擊方向永遠對齊目前攝影機的正前方
+         * 如果找不到攝影機，則退回預設的 testShotDirection
          */
+        Vector3 forwardDir = Camera.main != null ? Camera.main.transform.forward : testShotDirection;
+
         Vector3 horizontalDirection =
             Vector3.ProjectOnPlane(
-                testShotDirection,
+                forwardDir,
                 Vector3.up
             );
 
         if (horizontalDirection.sqrMagnitude < 0.0001f)
         {
-            Debug.LogError(
-                "【擊球失敗】Test Shot Direction " +
-                "不可以是零向量或純垂直方向。"
+            Debug.LogWarning(
+                "【攝影機防呆】攝影機完全朝下，使用防呆預設方向 Vector3.left"
             );
-
-            return;
+            horizontalDirection = Vector3.left;
         }
 
         horizontalDirection.Normalize();

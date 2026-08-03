@@ -991,6 +991,38 @@ public class GolfBallPhysicsTest : MonoBehaviour
     #region 提供其他腳本查詢
 
     /// <summary>
+    /// 測試用：強制停止球的移動與旋轉。
+    /// </summary>
+    public void ForceStop()
+    {
+        if (rb == null) return;
+
+        rb.velocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.Sleep();
+        rb.isKinematic = true;
+
+        stopTimer = 0f;
+        currentState = BallState.Ready;
+
+        Debug.Log($"【測試】球 {ballId} 已被強制停止。");
+
+        NetworkObject netObj = GetComponent<NetworkObject>();
+
+        // 先印出來確認每個條件的狀態
+        Debug.Log($"netObj: {netObj != null}, IsServer: {NetworkManager.Singleton.IsServer}, GameManager: {GameManager.Instance != null}");
+
+        if (netObj != null && NetworkManager.Singleton.IsServer && GameManager.Instance != null)
+        {
+            GameManager.Instance.NextTurn();
+            Debug.Log("已呼叫 NextTurn()");
+        }
+        else
+        {
+            Debug.LogWarning("條件不成立，NextTurn() 沒有被呼叫！");
+        }
+    }
+    /// <summary>
     /// 回傳這顆球的編號。
     /// </summary>
     public int GetBallId()

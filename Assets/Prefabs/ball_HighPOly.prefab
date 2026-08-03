@@ -62,6 +62,9 @@ PrefabInstance:
     m_AddedComponents:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
+      addedObject: {fileID: 3202961960963032688}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
+      insertIndex: -1
       addedObject: {fileID: 4320738401342346896}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
@@ -77,20 +80,20 @@ PrefabInstance:
       addedObject: {fileID: 8924943670959056596}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 3202961960963032688}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 6706908359207510254}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 488911250623519070}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 8911905795075317960}
   m_SourcePrefab: {fileID: 100100000, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
 --- !u!1 &6973159760939930661 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
   m_PrefabInstance: {fileID: 7783568202798360948}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &4320738401342346896
+--- !u!114 &3202961960963032688
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -99,10 +102,31 @@ MonoBehaviour:
   m_GameObject: {fileID: 6973159760939930661}
   m_Enabled: 1
   m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  GlobalObjectIdHash: 870100973
+  AlwaysReplicateAsRoot: 0
+  SynchronizeTransform: 1
+  ActiveSceneSynchronization: 0
+  SceneMigrationSynchronization: 1
+  SpawnWithObservers: 1
+  DontDestroyWithOwner: 0
+  AutoObjectParentSync: 1
+--- !u!114 &4320738401342346896
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6973159760939930661}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8aa190e407229994a8fed1fdc48f14a9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
   speed: 2
+  inputThreshold: 0.05
 --- !u!135 &6190102167652156142
 SphereCollider:
   m_ObjectHideFlags: 0
@@ -220,26 +244,6 @@ MonoBehaviour:
   myInventory: 
   maxInventorySize: 10
   isMyTurn: 1
---- !u!114 &3202961960963032688
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6973159760939930661}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 2066360163
-  AlwaysReplicateAsRoot: 0
-  SynchronizeTransform: 1
-  ActiveSceneSynchronization: 0
-  SceneMigrationSynchronization: 1
-  SpawnWithObservers: 1
-  DontDestroyWithOwner: 0
-  AutoObjectParentSync: 1
 --- !u!114 &6706908359207510254
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -282,3 +286,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f6c0be61502bb534f922ebb746851216, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+--- !u!114 &8911905795075317960
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6973159760939930661}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2154ba3bb4bf9774a973926e1a733374, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  forceStopKey: 102

@@ -2812,7 +2812,7 @@ MonoBehaviour:
   target: {fileID: 0}
   offset: {x: 0, y: 3, z: -7}
   smoothSpeed: 5
-  orbitSpeed: 45
+  orbitSpeed: 90
 --- !u!4 &1135286678 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: bddec4cdbcc021e4aaa8aa575b2b2673, type: 3}

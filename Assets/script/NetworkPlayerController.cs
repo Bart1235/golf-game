@@ -15,6 +15,7 @@ public class SwingData
     public float speed;
     public float angle;
     public int target_id;
+    public string direction;
 }
 
 public class NetworkPlayerController : NetworkBehaviour
@@ -101,17 +102,29 @@ public class NetworkPlayerController : NetworkBehaviour
         }
 
         // 在主執行緒檢查是否有收到新的揮桿資料
+        // 在主執行緒檢查是否有收到新的揮桿資料
         while (swingQueue.TryDequeue(out SwingData data))
         {
-            if (data.type != "swing") continue;
+            if (data.type == "swing")
+            {
+                Debug.Log($"[本機接收] 速度: {data.speed}, 角度: {data.angle}, 目標球: {data.target_id}");
 
-            Debug.Log($"[本機接收] 速度: {data.speed}, 角度: {data.angle}, 目標球: {data.target_id}");
+                SubmitSwingCommandServerRpc(
+                    data.speed,
+                    data.angle,
+                    data.target_id
+                );
+            }
+            else if (data.type == "camera")
+            {
+                Debug.Log($"[攝影機] 方向: {data.direction}, 速度: {data.speed}");
 
-            SubmitSwingCommandServerRpc(
-                data.speed,
-                data.angle,
-                data.target_id
-            );
+                if (CameraFollow.Instance != null)
+                {
+                    float moveDelta = (data.direction == "right") ? data.speed : -data.speed;
+                    CameraFollow.Instance.MoveCamera(moveDelta);
+                }
+            }
         }
     }
 

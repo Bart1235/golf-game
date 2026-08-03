@@ -74,9 +74,6 @@ PrefabInstance:
       addedObject: {fileID: 8318797398811431936}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
-      addedObject: {fileID: 2476613782684158602}
-    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
-      insertIndex: -1
       addedObject: {fileID: 8924943670959056596}
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
@@ -87,6 +84,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8911905795075317960}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1667668853281862261}
   m_SourcePrefab: {fileID: 100100000, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
 --- !u!1 &6973159760939930661 stripped
 GameObject:
@@ -105,7 +105,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 870100973
+  GlobalObjectIdHash: 2066360163
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
   ActiveSceneSynchronization: 0
@@ -175,60 +175,6 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 0
   m_CollisionDetection: 2
---- !u!114 &2476613782684158602
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6973159760939930661}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: defefb039b9199447a2da246798e4e33, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  ballId: 0
-  maximumSensorSpeed: 100
-  minimumSensorSpeed: 1
-  validateSensorAngle: 0
-  expectedSensorAngle: 0
-  allowedSensorAngleError: 60
-  launchAngle: 20
-  maximumLaunchSpeed: 15
-  powerCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 0
-      value: 0
-      inSlope: 0
-      outSlope: 1
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 1
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  testShotDirection: {x: -1, y: 0, z: 0}
-  airDrag: 0.02
-  angularDrag: 0.05
-  useInterpolation: 1
-  rollingDeceleration: 0.8
-  minimumGroundNormalY: 0.4
-  groundedGraceTime: 0.1
-  stopSpeed: 0.05
-  stopAngularSpeed: 0.1
-  stopDuration: 0.8
 --- !u!114 &8924943670959056596
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -299,3 +245,57 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   forceStopKey: 102
+--- !u!114 &1667668853281862261
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6973159760939930661}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: defefb039b9199447a2da246798e4e33, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  ballId: 0
+  maximumSensorSpeed: 100
+  minimumSensorSpeed: 1
+  validateSensorAngle: 0
+  expectedSensorAngle: 0
+  allowedSensorAngleError: 60
+  launchAngle: 30
+  maximumLaunchSpeed: 20
+  powerCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 1
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 1
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  testShotDirection: {x: -1, y: 0, z: 0}
+  airDrag: 0.02
+  angularDrag: 0.05
+  useInterpolation: 1
+  rollingDeceleration: 1
+  minimumGroundNormalY: 0.4
+  groundedGraceTime: 0.1
+  stopSpeed: 0.1
+  stopAngularSpeed: 0.1
+  stopDuration: 0.5

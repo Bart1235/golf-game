@@ -481,11 +481,16 @@ public class GolfBallPhysicsTest : MonoBehaviour
             rb.velocity.sqrMagnitude <=
             stopSpeed * stopSpeed;
 
-        bool angularSpeedIsLow =
-            rb.angularVelocity.sqrMagnitude <=
-            stopAngularSpeed * stopAngularSpeed;
-
-        if (!linearSpeedIsLow || !angularSpeedIsLow)
+        /*
+         * 球即使畫面上已經停止位移，
+         * Rigidbody 仍可能保留很小的角速度，
+         * 導致 Rotation 持續變化。
+         *
+         * 因此停止判定只看線速度；
+         * 達到停止條件後，StopBall() 會將
+         * velocity 與 angularVelocity 一起清零。
+         */
+        if (!linearSpeedIsLow)
         {
             // 只要球再次明顯移動，就重新計時。
             stopTimer = 0f;

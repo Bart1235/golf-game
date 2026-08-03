@@ -74,6 +74,7 @@ WRIST_LOW_THRESHOLD  = 0.6   # 手腕 Y 座標夠低 才進入預備
 WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.05  # 上桿時手腕需先離開低位區間
 SELECT_ANGLE_RANGE = 45   # 往右揮的角度容許誤差（-45° 到 45° 算往右）
 SELECT_SPEED_MIN   = 0.8  # 觸發選球的最低速度（比揮桿門檻低一點）
+TARGET_SWITCH_COOLDOWN = 0.5  # 同一次選球手勢的最短切換間隔（秒）
 total_targets      = 3    # 場上總共幾顆球可以選（跟組員 B 確認）
 target_id          = 0    # 目前選中的目標球（0 = 自己的球）
 # 攝影機
@@ -81,6 +82,8 @@ CAM_HAND_HIGH_Y    = 0.4
 CAM_MOVE_THRESHOLD = 0.3 
 CAM_SEND_INTERVAL  = 0.05
 last_cam_send_time = 0   
+last_target_switch_time = 0.0
+target_swipe_locked = False
 # 平滑濾波器參數
 SMOOTH_FRAMES        = 5                          # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
 right_wrist_history  = deque(maxlen=SMOOTH_FRAMES)  # 右手腕歷史座標佇列
@@ -277,9 +280,19 @@ while cap.isOpened():
                             -SELECT_ANGLE_RANGE <= angle <= SELECT_ANGLE_RANGE
                         )
                         if is_swipe_right:
-                            target_id = (target_id + 1) % total_targets
-                            print(f"[選球] 切換目標 → 球員 {target_id} 的球")
-                            still_since = None  # 重置靜止計時，避免馬上進入預備
+                            if (
+                                not target_swipe_locked
+                                and (now - last_target_switch_time) >= TARGET_SWITCH_COOLDOWN
+                            ):
+                                target_id = (target_id + 1) % total_targets
+                                last_target_switch_time = now
+                                target_swipe_locked = True
+                                print(f"[選球] 切換目標 → 球員 {target_id} 的球")
+
+                            still_since = None  # 右揮期間不進入預備姿勢
+                        elif speed < SELECT_SPEED_MIN:
+                            # 手腕速度回到低於選球門檻後，才允許下一次右揮切換。
+                            target_swipe_locked = False
                         wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
                         if speed < STILL_THRESHOLD and wrist_is_low:
                             if still_since is None:
@@ -288,7 +301,7 @@ while cap.isOpened():
                                 state = STATE_READY  # 靜止夠久，進入預備完成
                                 print("[狀態] 預備完成，等待揮桿")
                         else:
-                            if not is_swipe_right:  # 往右揮不重置靜止計時（上面已處理）
+                            if not is_swipe_right:
                                 still_since = None
 
                 elif state == STATE_READY:

@@ -154,6 +154,10 @@ PrefabInstance:
     m_TransformParent: {fileID: 0}
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       propertyPath: m_LocalPosition.x
       value: 97.5
       objectReference: {fileID: 0}
@@ -195,7 +199,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       propertyPath: m_Name
-      value: ball_HighPOly
+      value: Ball
       objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 90fbadbc9ffbb274c9505108a3480f3f, type: 3}
       propertyPath: m_TagString
@@ -256,7 +260,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d5a57f767e5e46a458fc5d3c628d0cbb, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  GlobalObjectIdHash: 2066360163
+  GlobalObjectIdHash: 870100973
   AlwaysReplicateAsRoot: 0
   SynchronizeTransform: 1
   ActiveSceneSynchronization: 0
@@ -271,7 +275,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6973159760939930661}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8aa190e407229994a8fed1fdc48f14a9, type: 3}
   m_Name: 

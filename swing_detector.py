@@ -8,7 +8,47 @@ import socket
 import json
 import math
 import time
+import sys
 from collections import deque 
+
+
+if os.name == "nt":
+    import ctypes
+
+    ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+    ctypes.windll.kernel32.SetConsoleCP(65001)
+
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+except AttributeError:
+    pass
+
+
+def get_resource_path(relative_path):
+    """Return a path to a bundled resource in source and PyInstaller builds."""
+    if getattr(sys, "frozen", False):
+        return os.path.join(sys._MEIPASS, relative_path)
+
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), relative_path)
+
+
+def get_calibration_file():
+    """Keep per-user calibration outside the installed game files."""
+    if getattr(sys, "frozen", False):
+        app_data = os.environ.get("LOCALAPPDATA", os.path.expanduser("~"))
+        settings_directory = os.path.join(
+            app_data,
+            "GolfGame",
+            "UserSettings"
+        )
+    else:
+        settings_directory = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "UserSettings"
+        )
+
+    return os.path.join(settings_directory, "swing_calibration.json")
 def load_calibration():
     try:
         with open(CALIBRATION_FILE, "r", encoding="utf-8") as file:
@@ -36,7 +76,7 @@ UDP_PORT = 5052
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 # ===== 下載/載入姿勢模型 =====
-MODEL_PATH = "pose_landmarker.task"
+MODEL_PATH = get_resource_path("pose_landmarker.task")
 if not os.path.exists(MODEL_PATH):
     print("下載姿勢模型中...")
     url = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task"
@@ -51,12 +91,7 @@ options = vision.PoseLandmarkerOptions(
     min_tracking_confidence=0.5,
 )
 landmarker = vision.PoseLandmarker.create_from_options(options)
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CALIBRATION_FILE = os.path.join(
-    BASE_DIR,
-    "UserSettings",
-    "swing_calibration.json"
-)
+CALIBRATION_FILE = get_calibration_file()
 RIGHT_WRIST = 16
 DEBUG_CALIBRATION = False
 DEBUG_CALIBRATION_SPEEDS = (3.8, 4.1, 4.0)
@@ -122,11 +157,11 @@ last_sent_speed = 0.0  # 最後一次送出封包時的 speed 快照
 last_sent_angle = 0.0  # 最後一次送出封包時的 angle 快照
 # 狀態對應的提示文字與顏色
 STATE_UI = {
-    STATE_WAITING:  ("請進入預備姿勢...", (200, 200, 0)),
-    STATE_READY:    ("預備完成！請揮桿", (0, 255, 0)),
-    STATE_SWINGING: ("揮桿中！回到低位擊球", (0, 255, 255)),
-    STATE_COOLDOWN: ("揮桿完成，請重新預備", (0, 128, 255)),
-    STATE_CALIBRATING: ("校正中：請全力揮桿", (0, 165, 255)),
+    STATE_WAITING:  ("WAITING - Get Ready", (200, 200, 0)),
+    STATE_READY:    ("READY - Swing Now", (0, 255, 0)),
+    STATE_SWINGING: ("SWINGING - Return Low", (0, 255, 255)),
+    STATE_COOLDOWN: ("COOLDOWN - Reset", (0, 128, 255)),
+    STATE_CALIBRATING: ("CALIBRATING - Swing Hard", (0, 165, 255)),
 }
 
 print("感測器啟動...")
@@ -386,7 +421,7 @@ while cap.isOpened():
         bar_w = int(300 * progress)
         cv2.rectangle(image, (10, 95), (310, 115), (50, 50, 50), -1)
         cv2.rectangle(image, (10, 95), (10 + bar_w, 115), (0, 220, 0), -1)
-        cv2.putText(image, f"靜止中... {elapsed:.1f}s / {READY_HOLD_TIME}s",
+        cv2.putText(image, f"Hold still: {elapsed:.1f}s / {READY_HOLD_TIME}s",
                     (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (200, 200, 200), 1)
 
     cv2.putText(image, label, (10, h - 20),

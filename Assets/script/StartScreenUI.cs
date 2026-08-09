@@ -13,6 +13,11 @@ public class StartScreenUI : MonoBehaviour
     public Button joinButton;
     public TMP_Text statusText;
 
+    [Header("Swing Detector")]
+    [SerializeField] private bool autoStartSwingDetector = true;
+
+    private System.Diagnostics.Process swingDetectorProcess;
+
     void Start()
     {
         hostButton.onClick.AddListener(OnHostClicked);
@@ -33,6 +38,7 @@ public class StartScreenUI : MonoBehaviour
 
         if (success)
         {
+            StartSwingDetector();
             HideStartScreen();
         }
         else
@@ -77,6 +83,74 @@ public class StartScreenUI : MonoBehaviour
         if (startScreenPanel != null)
         {
             startScreenPanel.SetActive(false);
+        }
+    }
+
+    private void StartSwingDetector()
+    {
+        if (!autoStartSwingDetector)
+        {
+            return;
+        }
+
+        if (swingDetectorProcess != null && !swingDetectorProcess.HasExited)
+        {
+            return;
+        }
+
+        string detectorPath =
+            System.IO.Path.Combine(
+                Application.streamingAssetsPath,
+                "SwingDetector",
+                "SwingDetector.exe"
+            );
+
+        if (!System.IO.File.Exists(detectorPath))
+        {
+            Debug.LogError(
+                $"[Swing Detector] Cannot find SwingDetector.exe: {detectorPath}"
+            );
+            return;
+        }
+
+        try
+        {
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = detectorPath,
+                WorkingDirectory = System.IO.Path.GetDirectoryName(detectorPath),
+                UseShellExecute = true
+            };
+
+            swingDetectorProcess =
+                System.Diagnostics.Process.Start(startInfo);
+
+            Debug.Log("[Swing Detector] Started automatically.");
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogError(
+                $"[Swing Detector] Unable to start detector: {exception.Message}"
+            );
+        }
+    }
+
+    private void OnApplicationQuit()
+    {
+        if (swingDetectorProcess == null || swingDetectorProcess.HasExited)
+        {
+            return;
+        }
+
+        try
+        {
+            swingDetectorProcess.Kill();
+        }
+        catch (System.Exception exception)
+        {
+            Debug.LogWarning(
+                $"[Swing Detector] Unable to close detector: {exception.Message}"
+            );
         }
     }
 

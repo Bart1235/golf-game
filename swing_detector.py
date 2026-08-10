@@ -59,7 +59,7 @@ CMD_PORT = 5053 # 接收 Unity 指令的 Port
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 # 動態開關控制
-is_active = False # 預設為休眠狀態，等 Unity 喚醒
+is_active = True  # Host 啟動偵測器時立即開始，避免第一個 wake_up 封包遺失。
 
 def command_listener():
     global is_active
@@ -114,11 +114,12 @@ SPEED_MIN_RAW        = 1.2
 SPEED_MAX_RAW        = 5.0   
 CALIBRATION_SWINGS   = 3     
 CALIBRATION_IMPACT_WINDOW = 0.2  
-STILL_THRESHOLD      = 0.05  
-READY_HOLD_TIME      = 1.5   
+STILL_THRESHOLD      = 0.40  
+READY_UNSTABLE_GRACE_TIME = 0.35
+READY_HOLD_TIME      = 3.0   
 SWING_COOLDOWN       = 2.0   
 WRIST_LOW_THRESHOLD  = 0.6   
-WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.05  
+WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.03  
 SELECT_ANGLE_RANGE = 45   
 SELECT_SPEED_MIN   = 0.8  
 TARGET_SWITCH_COOLDOWN = 0.5  
@@ -132,7 +133,7 @@ last_cam_send_time = 0
 last_target_switch_time = 0.0
 target_swipe_locked = False
 # 平滑濾波器參數
-SMOOTH_FRAMES        = 5                           # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
+SMOOTH_FRAMES        = 8                           # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
 right_wrist_history  = deque(maxlen=SMOOTH_FRAMES) # 右手腕歷史座標佇列
 left_wrist_history   = deque(maxlen=SMOOTH_FRAMES) # 左手腕歷史座標佇列
 
@@ -148,6 +149,7 @@ speed_max_raw = saved_speed_max if saved_speed_max is not None else SPEED_MAX_RA
 state = STATE_WAITING if saved_speed_max is not None else STATE_CALIBRATING
 
 still_since = None  # 記錄「開始靜止」的時間點
+last_still_time = 0.0
 last_swing_time = 0
 calibration_speeds = []
 calibration_is_capturing = False
@@ -157,6 +159,8 @@ swing_is_capturing = False
 swing_peak_speed = 0.0
 swing_peak_angle = 0.0
 swing_capture_started = None
+swing_top_y = None
+swing_impact_y = None
 prev_point = None
 prev_left       = None 
 last_sent_speed = 0.0   # 最後一次送出封包時的 speed 快照
@@ -234,7 +238,7 @@ while cap.isOpened():
         left_hand_raised = smooth_ly < CAM_HAND_HIGH_Y 
 
         # 攝影機轉向控制
-        if left_hand_raised: 
+        if left_hand_raised and state == STATE_WAITING and still_since is None:
             cv2.putText(image, "CAM MODE", (w - 200, 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 100, 255), 2) # 畫面右上角顯示攝影機模式提示
 
@@ -301,7 +305,7 @@ while cap.isOpened():
                 elif state == STATE_WAITING:
                     if (now - last_swing_time) > SWING_COOLDOWN:
                         is_swipe_right = (speed > SELECT_SPEED_MIN and -SELECT_ANGLE_RANGE <= angle <= SELECT_ANGLE_RANGE)
-                        if is_swipe_right:
+                        if is_swipe_right and still_since is None:
                             if not target_swipe_locked and (now - last_target_switch_time) >= TARGET_SWITCH_COOLDOWN:
                                 target_id = (target_id + 1) % total_targets
                                 last_target_switch_time = now
@@ -314,31 +318,41 @@ while cap.isOpened():
                         
                         wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
                         if speed < STILL_THRESHOLD and wrist_is_low:
+                            last_still_time = now
                             if still_since is None:
                                 still_since = now  # 開始計靜止時間
                             elif (now - still_since) >= READY_HOLD_TIME:
                                 state = STATE_READY  # 靜止夠久，進入預備完成
+                                target_swipe_locked = True
                                 print("[狀態] 預備完成，等待揮桿")
                         else:
-                            if not is_swipe_right:
+                            if (not is_swipe_right and
+                                    (now - last_still_time) > READY_UNSTABLE_GRACE_TIME):
                                 still_since = None
 
                 elif state == STATE_READY:
                     if smooth_ry < WRIST_RAISED_THRESHOLD:
                         state = STATE_SWINGING
+                        swing_top_y = smooth_ry
+                        swing_impact_y = None
                         print("[狀態] 偵測到上桿，等待回到低位擊球區間")
 
                 elif state == STATE_SWINGING:
                     wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
+                    if swing_top_y is None or smooth_ry < swing_top_y:
+                        swing_top_y = smooth_ry
+
                     if not swing_is_capturing:
                         if wrist_is_low and speed > SPEED_THRESHOLD:
                             swing_is_capturing = True
                             swing_peak_speed = speed
                             swing_peak_angle = angle
                             swing_capture_started = now
+                            swing_impact_y = smooth_ry
                             print("[揮桿] 偵測到低位擊球，正在記錄峰值...")
 
                     else:
+                        swing_impact_y = max(swing_impact_y, smooth_ry)
                         if wrist_is_low and speed > swing_peak_speed:
                             swing_peak_speed = speed
                             swing_peak_angle = angle
@@ -347,7 +361,21 @@ while cap.isOpened():
                             normalized = (swing_peak_speed - SPEED_MIN_RAW) / (speed_max_raw - SPEED_MIN_RAW)
                             normalized = max(0.0, min(1.0, normalized))
                             game_speed = round((normalized ** 1.5) * 100, 1)
-                            game_angle = max(8.0, min(45.0, 20.0 + swing_peak_angle * 0.2))
+                            swing_height = max(
+                                0.0,
+                                swing_impact_y - swing_top_y
+                            )
+                            required_lift = (
+                                WRIST_LOW_THRESHOLD - WRIST_RAISED_THRESHOLD
+                            )
+                            effective_swing_height = max(
+                                0.0,
+                                swing_height - required_lift
+                            )
+                            game_angle = max(
+                                10.0,
+                                min(45.0, 10.0 + effective_swing_height * 60.0)
+                            )
                             game_angle = round(game_angle, 1)
 
                             payload = {
@@ -367,11 +395,14 @@ while cap.isOpened():
                             swing_is_capturing = False
                             swing_peak_speed = 0.0
                             swing_capture_started = None
+                            swing_top_y = None
+                            swing_impact_y = None
                             state = STATE_COOLDOWN
 
                 elif state == STATE_COOLDOWN:
                     if (now - last_swing_time) > SWING_COOLDOWN:
                         state = STATE_WAITING
+                        target_swipe_locked = False
                         print("[狀態] 冷卻完成，請再次進入預備姿勢")
 
                 # 畫面顯示即時速度與角度
@@ -405,6 +436,8 @@ while cap.isOpened():
         still_since = None
         last_swing_time = 0
         swing_is_capturing = False
+        swing_top_y = None
+        swing_impact_y = None
         state = STATE_CALIBRATING
 
 cap.release()

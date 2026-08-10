@@ -171,15 +171,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.99219054
+      value: 0.75253844
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.12473162
+      value: 0.6585484
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 29.996725
+      value: 29.952587
       objectReference: {fileID: 0}
     - target: {fileID: 6122932059499480650, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_Pivot.x
@@ -568,7 +568,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: defefb039b9199447a2da246798e4e33, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  ballId: 1
+  ballId: 0
   maximumSensorSpeed: 100
   minimumSensorSpeed: 1
   validateSensorAngle: 0

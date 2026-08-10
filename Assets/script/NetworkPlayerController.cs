@@ -24,14 +24,16 @@ public class NetworkPlayerController : NetworkBehaviour
     private Thread receiveThread;
     private bool isListening = false;
     private int port = 5052;
+    private const float UdpStartRetryDelay = 0.5f;
+    private float nextUdpStartAttemptTime;
 
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
 
     public override void OnNetworkSpawn()
     {
-        // 只有當前玩家實體才啟動 UDP 監聽
+        // 只有本機玩家會依目前回合開關 UDP 監聽。
         if (!IsOwner) return;
-        StartUdpReceiver();
+        UpdateUdpReceiverForCurrentTurn();
     }
 
     public override void OnNetworkDespawn()
@@ -48,11 +50,32 @@ public class NetworkPlayerController : NetworkBehaviour
             receiveThread = new Thread(ReceiveData);
             receiveThread.IsBackground = true;
             receiveThread.Start();
+            nextUdpStartAttemptTime = 0f;
             Debug.Log($"[UDP] 本機玩家啟動監聽 Port: {port}");
         }
         catch (Exception e)
         {
-            Debug.LogError($"[UDP] 啟動失敗: {e.Message}");
+            nextUdpStartAttemptTime = Time.unscaledTime + UdpStartRetryDelay;
+            Debug.LogWarning($"[UDP] 監聽埠暫時被占用，將重試：{e.Message}");
+        }
+    }
+
+    private void UpdateUdpReceiverForCurrentTurn()
+    {
+        if (GameManager.Instance == null) return;
+
+        bool isMyTurn =
+            GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId;
+
+        if (!isMyTurn)
+        {
+            if (isListening) StopUdpReceiver();
+            return;
+        }
+
+        if (!isListening && Time.unscaledTime >= nextUdpStartAttemptTime)
+        {
+            StartUdpReceiver();
         }
     }
 
@@ -63,7 +86,10 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             try
             {
-                byte[] data = udpClient.Receive(ref anyIP);
+                UdpClient activeClient = udpClient;
+                if (activeClient == null) break;
+
+                byte[] data = activeClient.Receive(ref anyIP);
                 string text = Encoding.UTF8.GetString(data);
 
                 // 解析 JSON 資料
@@ -73,6 +99,10 @@ public class NetworkPlayerController : NetworkBehaviour
             catch (SocketException)
             {
                 // 執行緒關閉時的預期例外，不需特別處理
+            }
+            catch (ObjectDisposedException)
+            {
+                // UDP client 關閉時的預期例外，不需特別處理
             }
         }
     }
@@ -88,11 +118,16 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             receiveThread.Join(500);
         }
+
+        udpClient = null;
+        receiveThread = null;
     }
 
     void Update()
     {
         if (!IsOwner) return;
+
+        UpdateUdpReceiverForCurrentTurn();
 
         // 測試用：按下空白鍵模擬揮桿
         if (Input.GetKeyDown(KeyCode.Space))

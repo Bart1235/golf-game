@@ -1,6 +1,8 @@
 using UnityEngine;
 using Unity.Netcode;
+using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 
 public class GameManager : NetworkBehaviour
 {
@@ -35,6 +37,9 @@ public class GameManager : NetworkBehaviour
     private Dictionary<ulong, float> playerBestDistances = new Dictionary<ulong, float>();
 
     private bool isGameOver = false;
+
+    // 開放給外部讀取的屬性，讓 PlayerController 知道現在是否在結算畫面
+    public bool IsGameOver => isGameOver;
 
     private void Awake()
     {
@@ -75,26 +80,25 @@ public class GameManager : NetworkBehaviour
             {
                 currentTurnPlayerId.Value = clientId;
                 SpawnBallForPlayer(clientId);
+
+                // 【新增】明確提示第一回合開始與首位打擊者
+                Debug.Log($"[系統] 進入第 1 回合！遊戲開始！\n[系統] 現在輪到玩家 {clientId + 1} 打擊！");
             }
 
-            Debug.Log($"[伺服器] 玩家 {clientId} 加入房間。目前排序人數: {turnOrderList.Count}");
+            // 顯示玩家加 1
+            Debug.Log($"[伺服器] 玩家 {clientId + 1} 加入房間。目前排序人數: {turnOrderList.Count}");
         }
     }
 
-    // 獨立的生成球函式
     private void SpawnBallForPlayer(ulong clientId)
     {
         if (playerBalls.ContainsKey(clientId)) return;
 
-        // 根據玩家加入的順序決定他拿什麼顏色的球
         int playerIndex = turnOrderList.IndexOf(clientId);
-
-        // 防呆：如果只有兩顆預製體卻有第三個玩家加入，就取餘數循環發放
         GameObject selectedPrefab = ballPrefabs[playerIndex % ballPrefabs.Length];
 
         Vector3 spawnPos = teeStartPoint != null ? teeStartPoint.position : new Vector3(0, 1, 0);
 
-        // 生成選定的顏色球
         GameObject newBall = Instantiate(selectedPrefab, spawnPos, Quaternion.identity);
 
         NetworkObject netObj = newBall.GetComponent<NetworkObject>();
@@ -103,12 +107,12 @@ public class GameManager : NetworkBehaviour
         Rigidbody ballRb = newBall.GetComponent<Rigidbody>();
         ballRb.velocity = Vector3.zero;
         ballRb.angularVelocity = Vector3.zero;
-
         ballRb.isKinematic = true;
 
         playerBalls[clientId] = ballRb;
 
-        Debug.Log($"[伺服器] 為玩家 {clientId} (順位 {playerIndex + 1}) 生成了專屬的高爾夫球！");
+        // 顯示玩家加 1
+        Debug.Log($"[伺服器] 為玩家 {clientId + 1} (順位 {playerIndex + 1}) 生成了專屬的高爾夫球！");
 
         UpdateAllBallsVisibility();
     }
@@ -170,7 +174,15 @@ public class GameManager : NetworkBehaviour
             }
 
             currentRound.Value++;
-            Debug.Log($"[系統] 進入第 {currentRound.Value} 回合！大亂鬥開始！");
+
+            if (currentRound.Value == 2)
+            {
+                Debug.Log($"[系統] 進入第 {currentRound.Value} 回合！大亂鬥開始！");
+            }
+            else
+            {
+                Debug.Log($"[系統] 進入第 {currentRound.Value} 回合！\n{GenerateLeaderboardString()}");
+            }
         }
 
         ulong nextPlayerId = turnOrderList[nextIndex];
@@ -181,7 +193,25 @@ public class GameManager : NetworkBehaviour
             SpawnBallForPlayer(nextPlayerId);
         }
 
-        Debug.Log($"[回合結束] 現在輪到玩家 {currentTurnPlayerId.Value} 打擊！");
+        // 顯示玩家加 1
+        Debug.Log($"[系統] 現在輪到玩家 {currentTurnPlayerId.Value + 1} 打擊！");
+    }
+
+    // 產生排行榜字串的輔助函式
+    private string GenerateLeaderboardString()
+    {
+        if (playerScores.Count == 0) return "目前無分數資料";
+
+        // 將分數字典由大到小排序
+        var sortedScores = playerScores.OrderByDescending(x => x.Value).ToList();
+
+        string leaderboard = "🏆 【當前排名與分數】 🏆\n";
+        for (int i = 0; i < sortedScores.Count; i++)
+        {
+            // 顯示玩家加 1
+            leaderboard += $"第 {i + 1} 名 - 玩家 {sortedScores[i].Key + 1} : {sortedScores[i].Value:F2} 分\n";
+        }
+        return leaderboard;
     }
 
     private void EndGameByScore()
@@ -199,10 +229,13 @@ public class GameManager : NetworkBehaviour
                 highestScore = kvp.Value;
                 winnerId = kvp.Key;
             }
-            Debug.Log($"[結算] 玩家 {kvp.Key} 最終得分: {kvp.Value:F2}");
         }
 
-        GameOverClientRpc(winnerId, true);
+        // 將排行榜字串傳遞給所有客戶端
+        string finalLeaderboard = GenerateLeaderboardString();
+        GameOverClientRpc(winnerId, true, finalLeaderboard);
+
+        StartCoroutine(ResetGameRoutine());
     }
 
     public void CalculateScore(ulong strikerId, ulong targetBallId, float beforeDist, float afterDist)
@@ -224,11 +257,13 @@ public class GameManager : NetworkBehaviour
                 playerScores[strikerId] += validProgress;
                 playerBestDistances[strikerId] = afterDist;
 
-                Debug.Log($"[計分] 玩家 {strikerId} 有效推進 {validProgress:F2}。目前總分: {playerScores[strikerId]:F2}");
+                // 顯示玩家加 1
+                Debug.Log($"[計分] 玩家 {strikerId + 1} 有效推進 {validProgress:F2}。目前總分: {playerScores[strikerId]:F2}");
             }
             else
             {
-                Debug.Log($"[計分] 玩家 {strikerId} 未突破歷史最近距離 ({playerBestDistances[strikerId]:F2})，本次打擊視為無效推進，不加分。");
+                // 顯示玩家加 1
+                Debug.Log($"[計分] 玩家 {strikerId + 1} 未突破歷史最近距離 ({playerBestDistances[strikerId]:F2})，本次打擊視為無效推進，不加分。");
             }
         }
         else
@@ -236,7 +271,8 @@ public class GameManager : NetworkBehaviour
             if (distanceDiff < 0)
             {
                 playerScores[strikerId] += distanceDiff;
-                Debug.Log($"[計分] 玩家 {strikerId} 擊退別人的球，遭到懲罰！扣除 {Mathf.Abs(distanceDiff):F2} 分。目前總分: {playerScores[strikerId]:F2}");
+                // 顯示玩家加 1
+                Debug.Log($"[計分] 玩家 {strikerId + 1} 擊退別人的球，遭到懲罰！扣除 {Mathf.Abs(distanceDiff):F2} 分。目前總分: {playerScores[strikerId]:F2}");
             }
         }
     }
@@ -246,19 +282,65 @@ public class GameManager : NetworkBehaviour
         if (isGameOver) return;
         isGameOver = true;
 
-        GameOverClientRpc(winnerId, false);
+        // 進洞時也附帶最終排行榜
+        string finalLeaderboard = GenerateLeaderboardString();
+        GameOverClientRpc(winnerId, false, finalLeaderboard);
+
+        StartCoroutine(ResetGameRoutine());
     }
 
+    // 接收排行榜字串參數並印出
     [ClientRpc]
-    private void GameOverClientRpc(ulong winnerId, bool isTimeOut)
+    private void GameOverClientRpc(ulong winnerId, bool isTimeOut, string leaderboardStr)
     {
         if (isTimeOut)
         {
-            Debug.Log($" 遊戲結束！{maxRounds} 回合已滿，經比分結算，【玩家 {winnerId}】獲得勝利！");
+            // 顯示玩家加 1
+            Debug.Log($"遊戲結束！{maxRounds} 回合已滿，經比分結算，【玩家 {winnerId + 1}】獲得勝利！\n\n{leaderboardStr}");
         }
         else
         {
-            Debug.Log($" 遊戲結束！【玩家 {winnerId}】率先進洞，獲得勝利！");
+            // 顯示玩家加 1
+            Debug.Log($"遊戲結束！【玩家 {winnerId + 1}】率先進洞，獲得勝利！\n\n{leaderboardStr}");
         }
+    }
+
+    private IEnumerator ResetGameRoutine()
+    {
+        Debug.Log("[系統] 5 秒後將清理場地，開始下一局...");
+
+        yield return new WaitForSeconds(5f);
+
+        var keys = new List<ulong>(playerScores.Keys);
+        foreach (var key in keys)
+        {
+            playerScores[key] = 0f;
+        }
+        playerBestDistances.Clear();
+
+        Vector3 spawnPos = teeStartPoint != null ? teeStartPoint.position : new Vector3(0, 1, 0);
+        foreach (var rb in playerBalls.Values)
+        {
+            if (rb != null)
+            {
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.transform.position = spawnPos;
+                rb.transform.rotation = Quaternion.identity;
+            }
+        }
+
+        currentRound.Value = 1;
+
+        if (turnOrderList.Count > 0)
+        {
+            currentTurnPlayerId.Value = turnOrderList[0];
+        }
+
+        isGameOver = false;
+        UpdateAllBallsVisibility();
+
+        // 【修改】明確提示新的一局第一回合開始與首位打擊者
+        Debug.Log($"[系統] 場地已重置，新的一局正式開始！\n[系統] 進入第 1 回合！遊戲開始！\n[系統] 現在輪到玩家 {turnOrderList[0] + 1} 打擊！");
     }
 }

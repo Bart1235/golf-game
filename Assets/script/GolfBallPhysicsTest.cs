@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using Unity.Netcode; //加入 Netcode 函式庫以支援 NetworkObject
 
 /// <summary>
@@ -526,7 +526,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         currentState = BallState.Ready;
 
         Debug.Log(
-            $"【物理通知】球 {ballId} 已停止，" +
+            $"【物理通知】球 {ballId + 1} 已停止，" +
             "現在可以進行下一次揮桿。"
         );
 
@@ -601,7 +601,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         if (currentState == BallState.Moving)
         {
             Debug.LogWarning(
-                $"【通訊鎖定】球 {ballId} 仍在移動，" +
+                $"【通訊鎖定】球 {ballId + 1} 仍在移動，" +
                 "忽略本次擊球資料。"
             );
 
@@ -858,8 +858,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
         Debug.Log(
             "【物理核心】成功執行擊球！\n" +
-            $"打擊者：玩家 {strikerId}\n" +
-            $"球編號：{ballId}\n" +
+            $"打擊者：玩家 {strikerId + 1}\n" +
+            $"球編號：{ballId + 1}\n" +
             $"感測器力道：{sensorSpeed:F1} / " +
             $"{maximumSensorSpeed:F1}\n" +
             $"起飛仰角：{sensorAngle:F1}°\n" +
@@ -935,7 +935,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         currentState = BallState.Ready;
 
         Debug.Log(
-            $"【球體重置】球 {ballId} 已重置至 " +
+            $"【球體重置】球 {ballId + 1} 已重置至 " +
             $"{position}。"
         );
     }
@@ -1004,7 +1004,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         stopTimer = 0f;
         currentState = BallState.Ready;
 
-        Debug.Log($"【測試】球 {ballId} 已被強制停止。");
+        Debug.Log($"【測試】球 {ballId + 1} 已被強制停止。");
 
         NetworkObject netObj = GetComponent<NetworkObject>();
 

@@ -47,7 +47,7 @@ public class CameraFollow : MonoBehaviour
             keyboardRotation = 1f;
         }
 
-currentYRotation += keyboardRotation * keyboardOrbitSpeed * Time.deltaTime;
+        currentYRotation += keyboardRotation * keyboardOrbitSpeed * Time.deltaTime;
 
         // 1. 將預設的 offset 以原點為中心旋轉指定的角度
         Quaternion rotation = Quaternion.Euler(0, currentYRotation, 0);
@@ -71,8 +71,10 @@ currentYRotation += keyboardRotation * keyboardOrbitSpeed * Time.deltaTime;
         if (activeBall != null && target != activeBall.transform)
         {
             target = activeBall.transform;
-            ResetRotation(); // 換人打擊時，視角旋轉歸零
-            Debug.Log($"[攝影機] 視角已切換至玩家 {currentTurnId} 的球。");
+            ResetRotation(); // 換人打擊時，視角旋轉自動對齊目標
+
+            // 【修改】顯示玩家加 1
+            Debug.Log($"[攝影機] 視角已切換至玩家 {currentTurnId + 1} 的球。");
         }
     }
 
@@ -88,10 +90,29 @@ currentYRotation += keyboardRotation * keyboardOrbitSpeed * Time.deltaTime;
     }
 
     /// <summary>
-    /// 將視角旋轉量歸零，回到正後方
+    /// 將視角旋轉量自動對準GameManager裡的Target Hole
     /// </summary>
     public void ResetRotation()
     {
-        currentYRotation = 0f;
+        if (GameManager.Instance != null && GameManager.Instance.targetHole != null && target != null)
+        {
+            // 計算從「球」指向「洞」的水平向量
+            Vector3 directionToHole = GameManager.Instance.targetHole.position - target.position;
+            directionToHole.y = 0; // 忽略高度，只算平面水平角度
+
+            if (directionToHole.sqrMagnitude > 0.001f)
+            {
+                // 計算旋轉度數，並套用到當前的 Y 軸選轉變數上
+                currentYRotation = Quaternion.LookRotation(directionToHole).eulerAngles.y;
+            }
+            else
+            {
+                currentYRotation = 0f;
+            }
+        }
+        else
+        {
+            currentYRotation = 0f; // 如果沒有綁定洞口，就歸零
+        }
     }
 }

@@ -109,20 +109,20 @@ RIGHT_WRIST = 16
 LEFT_WRIST  = 15
 
 # ===== 參數設定 =====
-SPEED_THRESHOLD      = 1.2   # 超過這個速度才算「揮桿」
-SPEED_MIN_RAW        = 1.2   # 對應 SPEED_THRESHOLD
-SPEED_MAX_RAW        = 5.0   # 預估全力揮桿的 speed 值，需實測調整
-CALIBRATION_SWINGS   = 3     # 校正時需要的全力揮桿次數
-CALIBRATION_IMPACT_WINDOW = 0.2  # 進入低位擊球區間後，收集峰值的時間（秒）
-STILL_THRESHOLD      = 0.05  # 低於這個速度才算「靜止/預備中」
-READY_HOLD_TIME      = 1.5   # 需要靜止幾秒才算「預備完成」
-SWING_COOLDOWN       = 2.0   # 揮桿後冷卻幾秒才能進入下一次預備
-WRIST_LOW_THRESHOLD  = 0.6   # 手腕 Y 座標夠低 才進入預備
-WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.05  # 上桿時手腕需先離開低位區間
-SELECT_ANGLE_RANGE = 45   # 往右揮的角度容許誤差（-45° 到 45° 算往右）
-SELECT_SPEED_MIN   = 0.8  # 觸發選球的最低速度（比揮桿門檻低一點）
-TARGET_SWITCH_COOLDOWN = 0.5  # 同一次選球手勢的最短切換間隔（秒）
-total_targets      = 4	# 場上總共幾顆球可以選（跟組員 B 確認）
+SPEED_THRESHOLD      = 1.2   
+SPEED_MIN_RAW        = 1.2   
+SPEED_MAX_RAW        = 5.0   
+CALIBRATION_SWINGS   = 3     
+CALIBRATION_IMPACT_WINDOW = 0.2  
+STILL_THRESHOLD      = 0.05  
+READY_HOLD_TIME      = 1.5   
+SWING_COOLDOWN       = 2.0   
+WRIST_LOW_THRESHOLD  = 0.6   
+WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.05  
+SELECT_ANGLE_RANGE = 45   
+SELECT_SPEED_MIN   = 0.8  
+TARGET_SWITCH_COOLDOWN = 0.5  
+total_targets      = 4    # 場上總共幾顆球可以選（跟組員 B 確認）
 target_id          = 0    # 目前選中的目標球（0 = 自己的球）
 
 CAM_HAND_HIGH_Y    = 0.4
@@ -133,21 +133,21 @@ last_target_switch_time = 0.0
 target_swipe_locked = False
 # 平滑濾波器參數
 SMOOTH_FRAMES        = 5                           # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
-right_wrist_history  = deque(maxlen=SMOOTH_FRAMES)	# 右手腕歷史座標佇列
-left_wrist_history   = deque(maxlen=SMOOTH_FRAMES)	# 左手腕歷史座標佇列
+right_wrist_history  = deque(maxlen=SMOOTH_FRAMES) # 右手腕歷史座標佇列
+left_wrist_history   = deque(maxlen=SMOOTH_FRAMES) # 左手腕歷史座標佇列
 
 # ===== 狀態機變數 =====
-STATE_CALIBRATING = "CALIBRATING"	# 啟動校正中
-STATE_WAITING = "WAITING"	# 等待使用者進入預備姿勢
-STATE_READY   = "READY"		# 偵測到預備姿勢，等待揮桿
-STATE_SWINGING = "SWINGING"	# 已開始上桿，等待回到低位擊球區間
-STATE_COOLDOWN = "COOLDOWN"	# 揮桿完成，冷卻中
+STATE_CALIBRATING = "CALIBRATING"   # 啟動校正中
+STATE_WAITING = "WAITING"   # 等待使用者進入預備姿勢
+STATE_READY   = "READY"     # 偵測到預備姿勢，等待揮桿
+STATE_SWINGING = "SWINGING" # 已開始上桿，等待回到低位擊球區間
+STATE_COOLDOWN = "COOLDOWN" # 揮桿完成，冷卻中
 
 saved_speed_max = load_calibration()
 speed_max_raw = saved_speed_max if saved_speed_max is not None else SPEED_MAX_RAW
 state = STATE_WAITING if saved_speed_max is not None else STATE_CALIBRATING
 
-still_since = None	# 記錄「開始靜止」的時間點
+still_since = None  # 記錄「開始靜止」的時間點
 last_swing_time = 0
 calibration_speeds = []
 calibration_is_capturing = False
@@ -159,8 +159,8 @@ swing_peak_angle = 0.0
 swing_capture_started = None
 prev_point = None
 prev_left       = None 
-last_sent_speed = 0.0	# 最後一次送出封包時的 speed 快照
-last_sent_angle = 0.0	# 最後一次送出封包時的 angle 快照
+last_sent_speed = 0.0   # 最後一次送出封包時的 speed 快照
+last_sent_angle = 0.0   # 最後一次送出封包時的 angle 快照
 # 狀態對應的提示文字與顏色
 STATE_UI = {
     STATE_WAITING:  ("WAITING - Get Ready", (200, 200, 0)),
@@ -174,7 +174,7 @@ print("感測器啟動...")
 print(f"將透過 UDP 發送資料到 {UDP_IP}:{UDP_PORT}")
 print("按下鍵盤 'q' 鍵結束程式。")
 
-cap = cv2.VideoCapture(0)	# 正式用攝影機
+cap = cv2.VideoCapture(0)   # 正式用攝影機
 fps = cap.get(cv2.CAP_PROP_FPS) or 30
 frame_index = 0
 
@@ -306,7 +306,8 @@ while cap.isOpened():
                                 target_id = (target_id + 1) % total_targets
                                 last_target_switch_time = now
                                 target_swipe_locked = True
-                                print(f"[選球] 切換目標 → 球員 {target_id} 的球")
+                                # 【修改】顯示玩家加 1
+                                print(f"[選球] 切換目標 → 球員 {target_id + 1} 的球")
                             still_since = None  
                         elif speed < SELECT_SPEED_MIN:
                             target_swipe_locked = False
@@ -391,7 +392,7 @@ while cap.isOpened():
         cv2.rectangle(image, (10, 95), (10 + bar_w, 115), (0, 220, 0), -1)
 
     cv2.putText(image, label, (10, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-    cv2.putText(image, f"Target: Player {target_id}", (10, h - 50), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
+    cv2.putText(image, f"Target: Player {target_id + 1}", (10, h - 50), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
     
     cv2.imshow('AI Golf Sensor', image)
     key = cv2.waitKey(1) & 0xFF

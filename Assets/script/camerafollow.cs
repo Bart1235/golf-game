@@ -73,7 +73,6 @@ public class CameraFollow : MonoBehaviour
             target = activeBall.transform;
             ResetRotation(); // 換人打擊時，視角旋轉自動對齊目標
 
-            // 【修改】顯示玩家加 1
             Debug.Log($"[攝影機] 視角已切換至玩家 {currentTurnId + 1} 的球。");
         }
     }

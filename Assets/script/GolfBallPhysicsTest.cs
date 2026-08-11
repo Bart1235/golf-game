@@ -53,6 +53,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
     //計分專用變數
     private ulong currentStrikerId; // 紀錄這桿是「誰」打的
     private float distToHoleBeforeHit; // 擊球前，球與洞口的距離
+    private bool wasDirectlyHit = false; // 紀錄這顆球是「被球桿打出」還是「被其他球撞出」
     // ===========================================
 
     #endregion
@@ -330,15 +331,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
         rb.velocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
 
-        /*
-         * 遊戲開始時先將球固定。
-         *
-         * 原因：
-         * 1. 避免球尚未接收到揮桿資料就因斜坡開始滑動。
-         * 2. 避免場景生成時碰撞體重疊造成球彈開。
-         * 3. 收到有效揮桿後才解除 Kinematic。
-         */
-        rb.isKinematic = true;
+        // 取消鎖定，讓所有球都可以成為撞擊目標
+        rb.isKinematic = false;
 
         currentState = BallState.Ready;
     }
@@ -372,33 +366,36 @@ public class GolfBallPhysicsTest : MonoBehaviour
     /// </summary>
     private void FixedUpdate()
     {
-        if (rb == null)
+        if (rb == null) return;
+
+        // 偵測是否被其他球撞擊產生位移
+        if (currentState == BallState.Ready)
         {
+            if (!rb.isKinematic && rb.velocity.sqrMagnitude > (stopSpeed * stopSpeed))
+            {
+                currentState = BallState.Moving;
+                stopTimer = 0f;
+                lastGroundedTime = -999f;
+
+                // 標記這是一次「連帶位移(撞擊)」，不算直接擊打
+                wasDirectlyHit = false;
+
+                if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
+                {
+                    distToHoleBeforeHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
+                    // 記錄是誰的回合把球撞出去的
+                    currentStrikerId = GameManager.Instance.currentTurnPlayerId.Value;
+                }
+
+                Debug.Log($"【物理碰撞】球 {ballId + 1} 被撞飛，進入移動狀態！");
+            }
             return;
         }
 
-        // Ready 狀態下不需要持續進行物理處理。
-        if (currentState != BallState.Moving)
-        {
-            return;
-        }
+        if (rb.isKinematic) return;
 
-        // Kinematic 剛體不應執行移動物理處理。
-        if (rb.isKinematic)
-        {
-            return;
-        }
-
-        bool isGrounded =
-            Time.time - lastGroundedTime <= groundedGraceTime;
-
-        // 只有球接觸地面時才施加額外滾動阻力。
-        if (isGrounded)
-        {
-            ApplyRollingResistance();
-        }
-
-        // 每個物理幀檢查這一桿是否已經結束。
+        bool isGrounded = Time.time - lastGroundedTime <= groundedGraceTime;
+        if (isGrounded) ApplyRollingResistance();
         CheckBallStopped(isGrounded);
     }
 
@@ -510,45 +507,29 @@ public class GolfBallPhysicsTest : MonoBehaviour
     {
         rb.velocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
-
         rb.Sleep();
 
-        /*
-         * 將停止後的球設為 Kinematic，
-         * 可以避免碰撞誤差造成球持續微小抖動。
-         *
-         * 下一次成功擊球時，
-         * ExecuteHitInternal() 會再次解除 Kinematic。
-         */
-        rb.isKinematic = true;
+        // 停下後保持不鎖定，讓其他球仍可撞擊
+        rb.isKinematic = false;
 
         stopTimer = 0f;
         currentState = BallState.Ready;
+        Debug.Log($"【物理通知】球 {ballId + 1} 已停止。");
 
-        Debug.Log(
-            $"【物理通知】球 {ballId + 1} 已停止，" +
-            "現在可以進行下一次揮桿。"
-        );
-
-        // 加入距離測量與算分通知機制
         NetworkObject netObj = GetComponent<NetworkObject>();
         if (netObj != null && NetworkManager.Singleton.IsServer)
         {
             if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
             {
-                // 1. 測量擊球後的最新距離
                 float distAfterHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
-
-                // 2. 通知 GameManager 計算分數
-                GameManager.Instance.CalculateScore(currentStrikerId, netObj.OwnerClientId, distToHoleBeforeHit, distAfterHit);
-
-                // 3. 切換回合
-                GameManager.Instance.NextTurn();
+                // 傳遞 wasDirectlyHit 供 GameManager 判斷是否計分
+                GameManager.Instance.CalculateScore(currentStrikerId, netObj.OwnerClientId, distToHoleBeforeHit, distAfterHit, wasDirectlyHit);
             }
-            else if (GameManager.Instance != null)
+
+            // 請 GameManager 檢查是否所有球都已停下，若是則進行回合交接
+            if (GameManager.Instance != null)
             {
-                // 如果忘了放球洞，還是要能換回合不然遊戲會卡住
-                GameManager.Instance.NextTurn();
+                GameManager.Instance.CheckAllBallsStoppedAndNextTurn();
             }
         }
     }
@@ -563,17 +544,20 @@ public class GolfBallPhysicsTest : MonoBehaviour
     /// sensorSpeed： Python 傳入的遊戲化力道
     /// sensorAngle： Python 傳入的手腕方向
     /// strikerId：   發出這桿攻擊的玩家 ID
+    /// camForward：  Client 真實的攝影機面向
     /// </summary>
     public void ExecuteHit(
         float sensorSpeed,
         float sensorAngle,
-        ulong strikerId
+        ulong strikerId,
+        Vector3 camForward
     )
     {
         ExecuteHitInternal(
             sensorSpeed,
             sensorAngle,
-            strikerId
+            strikerId,
+            camForward
         );
     }
 
@@ -583,7 +567,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
     private void ExecuteHitInternal(
         float sensorSpeed,
         float sensorAngle,
-        ulong strikerId
+        ulong strikerId,
+        Vector3 camForward
     )
     {
         #region 擊球前檢查
@@ -632,8 +617,10 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
         #endregion
 
-        // 記錄打擊者身份，並測量擊球前與洞口的距離
+        // 標記這是被玩家直接揮桿打擊
+        wasDirectlyHit = true;
         currentStrikerId = strikerId;
+
         if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
         {
             distToHoleBeforeHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
@@ -760,13 +747,15 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
         #endregion
 
-        #region 計算球的擊出方向 (修改處 460 - 478)
+        #region 計算球的擊出方向
 
-        /*
-         * 讓打擊方向永遠對齊目前攝影機的正前方
-         * 如果找不到攝影機，則退回預設的 testShotDirection
-         */
-        Vector3 forwardDir = Camera.main != null ? Camera.main.transform.forward : testShotDirection;
+        Vector3 forwardDir = camForward;
+
+        if (forwardDir.sqrMagnitude < 0.0001f)
+        {
+            Debug.LogWarning("【攝影機防呆】沒有收到正確的攝影機方向，使用預設 Vector3.left");
+            forwardDir = testShotDirection;
+        }
 
         Vector3 horizontalDirection =
             Vector3.ProjectOnPlane(
@@ -916,8 +905,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
             return;
         }
 
-        // 重置期間先停止物理模擬。
-        rb.isKinematic = true;
+        rb.isKinematic = false;
 
         // 清除球目前的移動與旋轉。
         rb.velocity = Vector3.zero;
@@ -933,6 +921,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         groundNormal = Vector3.up;
 
         currentState = BallState.Ready;
+        wasDirectlyHit = false;
 
         Debug.Log(
             $"【球體重置】球 {ballId + 1} 已重置至 " +
@@ -999,7 +988,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         rb.velocity = Vector3.zero;
         rb.angularVelocity = Vector3.zero;
         rb.Sleep();
-        rb.isKinematic = true;
+        rb.isKinematic = false;
 
         stopTimer = 0f;
         currentState = BallState.Ready;
@@ -1013,12 +1002,12 @@ public class GolfBallPhysicsTest : MonoBehaviour
 
         if (netObj != null && NetworkManager.Singleton.IsServer && GameManager.Instance != null)
         {
-            GameManager.Instance.NextTurn();
-            Debug.Log("已呼叫 NextTurn()");
+            GameManager.Instance.CheckAllBallsStoppedAndNextTurn();
+            Debug.Log("已呼叫 CheckAllBallsStoppedAndNextTurn()");
         }
         else
         {
-            Debug.LogWarning("條件不成立，NextTurn() 沒有被呼叫！");
+            Debug.LogWarning("條件不成立，CheckAllBallsStoppedAndNextTurn() 沒有被呼叫！");
         }
     }
     /// <summary>

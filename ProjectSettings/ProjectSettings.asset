@@ -752,11 +752,11 @@ PlayerSettings:
   apiCompatibilityLevel: 6
   activeInputHandler: 0
   windowsGamepadBackendHint: 0
-  cloudProjectId: 65915692-bd06-4f13-89a2-d1a22074b086
+  cloudProjectId: 7ed2e746-f3ad-434f-bdab-6f4d48bea4bf
   framebufferDepthMemorylessMode: 0
   qualitySettingsNames: []
-  projectName: golf 2026-06-30_10-03-52
-  organizationId: friedbettle
+  projectName: golf
+  organizationId: rchiu1009
   cloudEnabled: 0
   legacyClampBlendShapeWeights: 0
   hmiLoadingImage: {fileID: 0}

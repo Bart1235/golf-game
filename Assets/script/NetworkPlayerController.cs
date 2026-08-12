@@ -23,9 +23,7 @@ public class NetworkPlayerController : NetworkBehaviour
     private Thread receiveThread;
     private bool isListening = false;
 
-    // 接收 Python 資料的 Port
     private int receivePort = 5052;
-    // 發送控制指令給 Python 的 Port (遙控器)
     private int sendPort = 5053;
     private string pythonIP = "127.0.0.1";
 
@@ -33,6 +31,8 @@ public class NetworkPlayerController : NetworkBehaviour
     private float nextUdpStartAttemptTime;
 
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
+
+    public NetworkVariable<float> syncedCamRotation = new NetworkVariable<float>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
     public override void OnNetworkSpawn()
     {
@@ -95,14 +95,13 @@ public class NetworkPlayerController : NetworkBehaviour
         }
         catch (Exception e)
         {
-            Debug.LogError($"[UDP 發送] 傳送指令 {command} 給 Python 失敗: {e.Message}");
+            Debug.LogError($"[UDP 發送] 傳送指令 {command} 失敗: {e.Message}");
         }
     }
 
     private void StartUdpReceiver()
     {
         if (isListening) return;
-
         try
         {
             udpClient = new UdpClient(receivePort);
@@ -111,12 +110,10 @@ public class NetworkPlayerController : NetworkBehaviour
             receiveThread.IsBackground = true;
             receiveThread.Start();
             nextUdpStartAttemptTime = 0f;
-            Debug.Log($"[UDP] 本機玩家啟動監聽 Port: {receivePort}");
         }
         catch (Exception e)
         {
             nextUdpStartAttemptTime = Time.unscaledTime + UdpStartRetryDelay;
-            Debug.LogWarning($"[UDP] 監聽埠暫時被占用，將重試：{e.Message}");
         }
     }
 
@@ -129,10 +126,8 @@ public class NetworkPlayerController : NetworkBehaviour
             {
                 UdpClient activeClient = udpClient;
                 if (activeClient == null) break;
-
                 byte[] data = activeClient.Receive(ref anyIP);
                 string text = Encoding.UTF8.GetString(data);
-
                 SwingData swingData = JsonUtility.FromJson<SwingData>(text);
                 swingQueue.Enqueue(swingData);
             }
@@ -154,23 +149,32 @@ public class NetworkPlayerController : NetworkBehaviour
     {
         if (!IsOwner) return;
 
-        if (!isListening && GameManager.Instance != null && GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId)
+        bool isMyTurn = (GameManager.Instance != null && GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId);
+
+        if (isMyTurn && CameraFollow.Instance != null)
+        {
+            syncedCamRotation.Value = CameraFollow.Instance.currentYRotation;
+        }
+
+        if (!isListening && isMyTurn)
         {
             if (Time.unscaledTime >= nextUdpStartAttemptTime) StartUdpReceiver();
         }
 
-        // 測試用：按下空白鍵模擬揮桿
-        if (Input.GetKeyDown(KeyCode.Space))
+        if (Input.GetKeyDown(KeyCode.Space) && isMyTurn)
         {
-            Debug.Log("[測試] 使用鍵盤發出揮桿指令");
-            SubmitSwingCommandServerRpc(4100f, 0f, (int)OwnerClientId);
+            Vector3 myCamForward = Camera.main.transform.forward;
+            SubmitSwingCommandServerRpc(4100f, 0f, (int)OwnerClientId, myCamForward);
         }
 
         while (swingQueue.TryDequeue(out SwingData data))
         {
+            if (!isMyTurn) continue; 
+
             if (data.type == "swing")
             {
-                SubmitSwingCommandServerRpc(data.speed, data.angle, data.target_id);
+                Vector3 myCamForward = Camera.main.transform.forward;
+                SubmitSwingCommandServerRpc(data.speed, data.angle, data.target_id, myCamForward);
             }
             else if (data.type == "camera")
             {
@@ -184,16 +188,10 @@ public class NetworkPlayerController : NetworkBehaviour
     }
 
     [ServerRpc]
-    public void SubmitSwingCommandServerRpc(float speed, float angle, int targetId)
+    public void SubmitSwingCommandServerRpc(float speed, float angle, int targetId, Vector3 camForward)
     {
-        // 防呆：如果是遊戲結算期間，直接丟棄揮桿指令
         if (GameManager.Instance.IsGameOver) return;
-
-        if (OwnerClientId != GameManager.Instance.currentTurnPlayerId.Value)
-        {
-            Debug.LogWarning($"[伺服器擋下] 玩家 {OwnerClientId} 試圖在別人回合揮桿！");
-            return;
-        }
+        if (OwnerClientId != GameManager.Instance.currentTurnPlayerId.Value) return;
 
         ulong targetClientId = (ulong)targetId;
         Rigidbody targetBallRb = GameManager.Instance.GetPlayerBall(targetClientId);
@@ -201,10 +199,11 @@ public class NetworkPlayerController : NetworkBehaviour
         if (targetBallRb != null)
         {
             GolfBallPhysicsTest ballPhysics = targetBallRb.GetComponent<GolfBallPhysicsTest>();
-            if (ballPhysics == null) return;
-            if (!ballPhysics.CanHitBall()) return;
+            if (ballPhysics == null || !ballPhysics.CanHitBall()) return;
 
-            ballPhysics.ExecuteHit(speed, angle, OwnerClientId);
+            GameManager.Instance.hasSwungThisTurn = true;
+
+            ballPhysics.ExecuteHit(speed, angle, OwnerClientId, camForward);
         }
     }
 }

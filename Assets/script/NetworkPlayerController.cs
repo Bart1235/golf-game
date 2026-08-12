@@ -30,6 +30,10 @@ public class NetworkPlayerController : NetworkBehaviour
     private const float UdpStartRetryDelay = 0.5f;
     private float nextUdpStartAttemptTime;
 
+    // 狀態同步計時器
+    private float lastStateSyncTime = 0f;
+    private const float StateSyncInterval = 1.0f; // 每 1 秒同步一次狀態
+
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
 
     public NetworkVariable<float> syncedCamRotation = new NetworkVariable<float>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -42,6 +46,7 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             GameManager.Instance.currentTurnPlayerId.OnValueChanged += HandleTurnChanged;
 
+            // 初始化狀態
             if (GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId)
             {
                 StartUdpReceiver();
@@ -73,12 +78,14 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.Log("[Python 控制] 輪到本機玩家，啟動監聽並喚醒 Python");
             StartUdpReceiver();
             SendUdpCommand("wake_up");
+            lastStateSyncTime = Time.unscaledTime; // 重置計時器
         }
         else if (previousTurnId == OwnerClientId)
         {
             Debug.Log("[Python 控制] 本機玩家回合結束，關閉監聽並休眠 Python");
             StopUdpReceiver();
             SendUdpCommand("sleep");
+            lastStateSyncTime = Time.unscaledTime;
         }
     }
 
@@ -151,6 +158,13 @@ public class NetworkPlayerController : NetworkBehaviour
 
         bool isMyTurn = (GameManager.Instance != null && GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId);
 
+        // 每隔一段時間持續發送狀態指令，防止單次 UDP 封包遺失造成永久卡死
+        if (Time.unscaledTime - lastStateSyncTime >= StateSyncInterval)
+        {
+            SendUdpCommand(isMyTurn ? "wake_up" : "sleep");
+            lastStateSyncTime = Time.unscaledTime;
+        }
+
         if (isMyTurn && CameraFollow.Instance != null)
         {
             syncedCamRotation.Value = CameraFollow.Instance.currentYRotation;
@@ -169,7 +183,7 @@ public class NetworkPlayerController : NetworkBehaviour
 
         while (swingQueue.TryDequeue(out SwingData data))
         {
-            if (!isMyTurn) continue; 
+            if (!isMyTurn) continue;
 
             if (data.type == "swing")
             {

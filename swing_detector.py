@@ -143,8 +143,8 @@ REQUIRED_BODY_LANDMARKS = (
 SELECT_ANGLE_RANGE = 45   
 SELECT_SPEED_MIN   = 0.8  
 TARGET_SWITCH_COOLDOWN = 0.5  
-total_targets      = 4    # 場上總共幾顆球可以選（跟組員 B 確認）
-target_id          = 0    # 目前選中的目標球（0 = 自己的球）
+total_targets      = 4 
+target_id          = 0
 
 CAM_HAND_HIGH_Y    = 0.4
 CAM_MOVE_THRESHOLD = 0.3 
@@ -380,11 +380,9 @@ while cap.isOpened():
                                 target_id = (target_id + 1) % total_targets
                                 last_target_switch_time = now
                                 target_swipe_locked = True
-                                # 顯示玩家加 1
-                                print(f"[選球] 切換目標 → 球員 {target_id + 1} 的球")
+                                print("[選球] 偵測到手勢，已發送切換目標訊號給 Unity")
                                 still_since = None  
                                 
-                                #  即時告訴Unity換目標 
                                 payload = {
                                     "type": "switch_target",
                                     "target_id": target_id
@@ -520,7 +518,8 @@ while cap.isOpened():
         cv2.rectangle(image, (10, 95), (10 + bar_w, 115), (0, 220, 0), -1)
 
     cv2.putText(image, label, (10, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
-    cv2.putText(image, f"Target: Player {target_id + 1}", (10, h - 50), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
+    
+    
     if now < wake_up_cooldown_until:
         remaining = wake_up_cooldown_until - now
         cv2.putText(image, f"WAKING UP - Please wait {remaining:.1f}s", (10, 90),

@@ -103,7 +103,8 @@ public class CameraFollow : MonoBehaviour
 
     public void MoveCamera(float moveDelta)
     {
-        currentYRotation += moveDelta * orbitSpeed * Time.deltaTime;
+        // 數值可以再調整
+        currentYRotation += moveDelta * orbitSpeed * 0.05f;
     }
 
     public void ResetRotation()

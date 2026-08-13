@@ -98,7 +98,9 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             using (UdpClient sender = new UdpClient())
             {
-                string jsonCommand = $"{{\"command\": \"{command}\"}}";
+                string jsonCommand = command == "sleep"
+                    ? $"{{\"command\": \"{command}\"}}"
+                    : $"{{\"command\": \"{command}\", \"target_id\": {syncedTargetId.Value}}}";
                 byte[] data = Encoding.UTF8.GetBytes(jsonCommand);
                 sender.Send(data, data.Length, pythonIP, sendPort);
             }
@@ -236,6 +238,7 @@ public class NetworkPlayerController : NetworkBehaviour
 
             int nextIndex = (currentIndex + 1) % availableIds.Count;
             syncedTargetId.Value = availableIds[nextIndex];
+            SendUdpCommand("target_update");
             Debug.Log($"[目標切換] 成功切換目標球為 Player {syncedTargetId.Value + 1}");
         }
     }

@@ -65,7 +65,7 @@ wake_up_cooldown_until = 0.0
 reset_after_wake = False
 
 def command_listener():
-    global is_active, wake_up_cooldown_until, reset_after_wake
+    global is_active, wake_up_cooldown_until, reset_after_wake, target_id
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     cmd_sock.bind((UDP_IP, CMD_PORT))
     print(f"[系統] 啟動指令監聽器，Port: {CMD_PORT}")
@@ -77,11 +77,15 @@ def command_listener():
             command = msg.get("command")
             
             if command == "wake_up":
+                target_id = int(msg.get("target_id", target_id))
                 if not is_active:
                     print("\n[系統] 收到 wake_up 指令 喚醒偵測")
                     is_active = True
                     wake_up_cooldown_until = time.time() + WAKE_UP_COOLDOWN
                     reset_after_wake = True
+            elif command == "target_update":
+                target_id = int(msg.get("target_id", target_id))
+                print(f"[選球] Unity 已切換至 Player {target_id + 1}")
             elif command == "sleep":
                 if is_active:
                     print("\n[系統] 收到 sleep 指令 暫停運算")
@@ -143,7 +147,6 @@ REQUIRED_BODY_LANDMARKS = (
 SELECT_ANGLE_RANGE = 45   
 SELECT_SPEED_MIN   = 0.8  
 TARGET_SWITCH_COOLDOWN = 0.5  
-total_targets      = 4 
 target_id          = 0
 
 CAM_HAND_HIGH_Y    = 0.4
@@ -368,15 +371,13 @@ while cap.isOpened():
                         if is_swipe_right and camera_direction is None and still_since is None:
                             if (not target_selection_locked and not target_swipe_locked and
                                     (now - last_target_switch_time) >= TARGET_SWITCH_COOLDOWN):
-                                target_id = (target_id + 1) % total_targets
                                 last_target_switch_time = now
                                 target_swipe_locked = True
                                 print("[選球] 偵測到手勢，已發送切換目標訊號給 Unity")
                                 still_since = None  
                                 
                                 payload = {
-                                    "type": "switch_target",
-                                    "target_id": target_id
+                                    "type": "switch_target"
                                 }
                                 sock.sendto(json.dumps(payload).encode('utf-8'), (UDP_IP, UDP_PORT))
                                 
@@ -509,6 +510,8 @@ while cap.isOpened():
         cv2.rectangle(image, (10, 95), (10 + bar_w, 115), (0, 220, 0), -1)
 
     cv2.putText(image, label, (10, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
+    cv2.putText(image, f"Target: Player {target_id + 1}", (10, h - 50),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
     
     
     if now < wake_up_cooldown_until:

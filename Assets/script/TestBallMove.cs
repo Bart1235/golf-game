@@ -24,7 +24,7 @@ public class TestBallMove : NetworkBehaviour
 
         if (h == 0f && v == 0f) return; // 沒有輸入就完全不施力
 
-        Vector3 move = new Vector3(v, 0, -h) * speed;
+        Vector3 move = new Vector3(-h, 0, v) * speed;
         rb.AddForce(move, ForceMode.Force);
     }
 }

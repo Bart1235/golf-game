@@ -147,7 +147,6 @@ total_targets      = 4
 target_id          = 0
 
 CAM_HAND_HIGH_Y    = 0.4
-CAM_MOVE_THRESHOLD = 0.3 
 CAM_SEND_INTERVAL  = 0.05
 last_cam_send_time = 0   
 last_target_switch_time = 0.0
@@ -185,7 +184,6 @@ swing_top_y = None
 swing_impact_y = None
 raised_since = None
 prev_point = None
-prev_left       = None 
 last_sent_speed = 0.0   # 最後一次送出封包時的 speed 快照
 last_sent_angle = 0.0   # 最後一次送出封包時的 angle 快照
 # 狀態對應的提示文字與顏色
@@ -226,7 +224,6 @@ while cap.isOpened():
         right_wrist_history.clear()
         left_wrist_history.clear()
         prev_point = None
-        prev_left = None
         
         cv2.rectangle(image, (0, 0), (w, 80), (0, 0, 0), -1)
         cv2.putText(image, "SLEEPING MODE", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
@@ -277,7 +274,6 @@ while cap.isOpened():
             right_wrist_history.clear()
             left_wrist_history.clear()
             prev_point = None
-            prev_left = None
             still_since = None
             raised_since = None
             swing_is_capturing = False
@@ -302,37 +298,32 @@ while cap.isOpened():
         smooth_ly = sum(p[1] for p in left_wrist_history)  / len(left_wrist_history)
 
         cur_point = (smooth_rx, smooth_ry, now)
-        cur_left  = (smooth_lx, smooth_ly, now)
         left_hand_raised = smooth_ly < CAM_HAND_HIGH_Y 
+        right_hand_raised = smooth_ry < CAM_HAND_HIGH_Y
+        camera_direction = None
 
         # 攝影機轉向控制
-        if (not cam_mode_locked and now >= wake_up_cooldown_until and left_hand_raised and
+        if (not cam_mode_locked and now >= wake_up_cooldown_until and
                 state == STATE_WAITING and still_since is None):
-            cv2.putText(image, "CAM MODE", (w - 200, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 100, 255), 2) # 畫面右上角顯示攝影機模式提示
+            if left_hand_raised and not right_hand_raised:
+                camera_direction = "left"
+            elif right_hand_raised and not left_hand_raised:
+                camera_direction = "right"
 
-            if prev_left is not None:  # 需要有上一幀才能算速度
-                dl_x = cur_left[0] - prev_left[0] # 左手水平位移
-                dl_t = cur_left[2] - prev_left[2] # 時間差
+            if camera_direction is not None:
+                cv2.putText(image, f"CAM MODE - {camera_direction.upper()}", (w - 260, 40),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 100, 255), 2)
+                if (now - last_cam_send_time) > CAM_SEND_INTERVAL:
+                    payload = {
+                        "type": "camera",
+                        "direction": camera_direction,
+                        "speed": 1.0
+                    }
+                    message = json.dumps(payload)
+                    sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT))
+                    print(f"[攝影機] 發送 -> {message}")
+                    last_cam_send_time = now
 
-                if dl_t > 0:
-                    left_speed_x = dl_x / dl_t # 水平移動速度（正=往右，負=往左）
-
-                    if abs(left_speed_x) > CAM_MOVE_THRESHOLD:            
-                        if (now - last_cam_send_time) > CAM_SEND_INTERVAL:  
-                            direction = "right" if left_speed_x > 0 else "left"  
-                            cam_speed = round(min(abs(left_speed_x) / 2.0, 1.0), 2)  
-                            payload = {
-                                "type": "camera",
-                                "direction": direction,
-                                "speed": cam_speed
-                            }
-                            message = json.dumps(payload)
-                            sock.sendto(message.encode('utf-8'), (UDP_IP, UDP_PORT)) 
-                            print(f"[攝影機] 發送 -> {message}")
-                            last_cam_send_time = now # 更新上次發送時間
-
-        prev_left = cur_left # 更新左手腕上一幀位置（每幀都要更新，不管有沒有舉高）
         if prev_point is not None:
             dx = cur_point[0] - prev_point[0]
             dy = cur_point[1] - prev_point[1]
@@ -374,7 +365,7 @@ while cap.isOpened():
                 elif state == STATE_WAITING:
                     if (now - last_swing_time) > SWING_COOLDOWN and now >= wake_up_cooldown_until:
                         is_swipe_right = (speed > SELECT_SPEED_MIN and -SELECT_ANGLE_RANGE <= angle <= SELECT_ANGLE_RANGE)
-                        if is_swipe_right and still_since is None:
+                        if is_swipe_right and camera_direction is None and still_since is None:
                             if (not target_selection_locked and not target_swipe_locked and
                                     (now - last_target_switch_time) >= TARGET_SWITCH_COOLDOWN):
                                 target_id = (target_id + 1) % total_targets

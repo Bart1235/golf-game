@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 
 [Serializable]
 public class SwingData
@@ -102,9 +103,9 @@ public class NetworkPlayerController : NetworkBehaviour
                 sender.Send(data, data.Length, pythonIP, sendPort);
             }
         }
-        catch (Exception e)
+        catch (Exception)
         {
-            Debug.LogError($"[UDP 發送] 傳送指令 {command} 失敗: {e.Message}");
+            Debug.LogError($"[UDP 發送] 傳送指令 {command} 失敗");
         }
     }
 
@@ -120,7 +121,7 @@ public class NetworkPlayerController : NetworkBehaviour
             receiveThread.Start();
             nextUdpStartAttemptTime = 0f;
         }
-        catch (Exception e)
+        catch (Exception)
         {
             nextUdpStartAttemptTime = Time.unscaledTime + UdpStartRetryDelay;
         }
@@ -196,7 +197,7 @@ public class NetworkPlayerController : NetworkBehaviour
             if (data.type == "swing")
             {
                 Vector3 myCamForward = Camera.main.transform.forward;
-                SubmitSwingCommandServerRpc(data.speed, data.angle, (int)syncedTargetId.Value, myCamForward); 
+                SubmitSwingCommandServerRpc(data.speed, data.angle, (int)syncedTargetId.Value, myCamForward);
             }
             else if (data.type == "camera")
             {
@@ -208,7 +209,6 @@ public class NetworkPlayerController : NetworkBehaviour
             }
             else if (data.type == "switch_target")
             {
-                
                 SwitchToNextAvailableTarget();
             }
         }

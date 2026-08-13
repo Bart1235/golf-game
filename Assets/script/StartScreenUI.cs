@@ -122,6 +122,7 @@ public class StartScreenUI : MonoBehaviour
             bool success = NetworkManager.Singleton.StartClient();
             if (success)
             {
+                StartSwingDetector();
                 HideStartScreen();
                 // Client 端的大廳開啟會由 GameManager 透過網路同步處理
             }

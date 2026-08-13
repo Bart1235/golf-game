@@ -415,36 +415,32 @@ public class GolfBallPhysicsTest : MonoBehaviour
     /// 3. 不會因為滾動阻力而直接消除彈跳速度。
     /// </summary>
     private void ApplyRollingResistance()
+{
+    if (rollingDeceleration <= 0f)
     {
-        if (rollingDeceleration <= 0f)
-        {
-            return;
-        }
-
-        // 取得球沿著碰撞表面移動的速度。
-        Vector3 planarVelocity =
-            Vector3.ProjectOnPlane(
-                rb.velocity,
-                groundNormal
-            );
-
-        // 取得垂直於碰撞表面的速度。
-        Vector3 normalVelocity =
-            rb.velocity - planarVelocity;
-
-        // 將沿地面的速度逐漸降低到零。
-        Vector3 reducedPlanarVelocity =
-            Vector3.MoveTowards(
-                planarVelocity,
-                Vector3.zero,
-                rollingDeceleration * Time.fixedDeltaTime
-            );
-
-        // 保留垂直接觸面的速度，
-        // 只替換沿地面的速度。
-        rb.velocity =
-            reducedPlanarVelocity + normalVelocity;
+        return;
     }
+
+    // 💡 防禦機制：15 度以內的微小斜坡/接縫，強制視為平地 (Vector3.up)
+    // 這樣就算滾過拼接接縫，也不會把水平速度誤轉成垂直彈跳力！
+    Vector3 safeNormal = groundNormal;
+    if (Vector3.Angle(groundNormal, Vector3.up) < 15f)
+    {
+        safeNormal = Vector3.up;
+    }
+
+    // 使用修正後的 safeNormal 來計算
+    Vector3 planarVelocity = Vector3.ProjectOnPlane(rb.velocity, safeNormal);
+    Vector3 normalVelocity = rb.velocity - planarVelocity;
+
+    Vector3 reducedPlanarVelocity = Vector3.MoveTowards(
+        planarVelocity,
+        Vector3.zero,
+        rollingDeceleration * Time.fixedDeltaTime
+    );
+
+    rb.velocity = reducedPlanarVelocity + normalVelocity;
+}
 
     #endregion
 

@@ -431,7 +431,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6973159760939930661}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8aa190e407229994a8fed1fdc48f14a9, type: 3}
   m_Name: 
@@ -575,7 +575,7 @@ MonoBehaviour:
   expectedSensorAngle: 0
   allowedSensorAngleError: 60
   launchAngle: 30
-  maximumLaunchSpeed: 20
+  maximumLaunchSpeed: 30
   powerCurve:
     serializedVersion: 2
     m_Curve:

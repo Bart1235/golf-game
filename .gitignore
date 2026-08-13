@@ -75,3 +75,4 @@ crashlytics-build.properties
 /[Aa]ssets/[Ss]treamingAssets/aa/*
 /Assets/StreamingAssets/SwingDetector/
 /Assets/StreamingAssets/SwingDetector.meta
+Assets/Prefabs/Ball_Blue.prefab.meta

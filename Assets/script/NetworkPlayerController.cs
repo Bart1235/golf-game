@@ -29,14 +29,15 @@ public class NetworkPlayerController : NetworkBehaviour
 
     private const float UdpStartRetryDelay = 0.5f;
     private float nextUdpStartAttemptTime;
-
-    // 狀態同步計時器
     private float lastStateSyncTime = 0f;
-    private const float StateSyncInterval = 1.0f; // 每 1 秒同步一次狀態
+    private const float StateSyncInterval = 1.0f;
 
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
 
     public NetworkVariable<float> syncedCamRotation = new NetworkVariable<float>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+
+    // 同步當前瞄準的目標球 ID
+    public NetworkVariable<ulong> syncedTargetId = new NetworkVariable<ulong>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
     public override void OnNetworkSpawn()
     {
@@ -46,9 +47,9 @@ public class NetworkPlayerController : NetworkBehaviour
         {
             GameManager.Instance.currentTurnPlayerId.OnValueChanged += HandleTurnChanged;
 
-            // 初始化狀態
             if (GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId)
             {
+                syncedTargetId.Value = OwnerClientId; // 開局預設瞄準自己的球
                 StartUdpReceiver();
                 SendUdpCommand("wake_up");
             }
@@ -76,9 +77,10 @@ public class NetworkPlayerController : NetworkBehaviour
         if (currentTurnId == OwnerClientId)
         {
             Debug.Log("[Python 控制] 輪到本機玩家，啟動監聽並喚醒 Python");
+            syncedTargetId.Value = OwnerClientId; // 換我的回合時，預設切回打自己的球
             StartUdpReceiver();
             SendUdpCommand("wake_up");
-            lastStateSyncTime = Time.unscaledTime; // 重置計時器
+            lastStateSyncTime = Time.unscaledTime;
         }
         else if (previousTurnId == OwnerClientId)
         {
@@ -158,7 +160,6 @@ public class NetworkPlayerController : NetworkBehaviour
 
         bool isMyTurn = (GameManager.Instance != null && GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId);
 
-        // 每隔一段時間持續發送狀態指令，防止單次 UDP 封包遺失造成永久卡死
         if (Time.unscaledTime - lastStateSyncTime >= StateSyncInterval)
         {
             SendUdpCommand(isMyTurn ? "wake_up" : "sleep");
@@ -175,10 +176,20 @@ public class NetworkPlayerController : NetworkBehaviour
             if (Time.unscaledTime >= nextUdpStartAttemptTime) StartUdpReceiver();
         }
 
+        // 鍵盤測試：按空白鍵揮桿
         if (Input.GetKeyDown(KeyCode.Space) && isMyTurn)
         {
             Vector3 myCamForward = Camera.main.transform.forward;
-            SubmitSwingCommandServerRpc(4100f, 0f, (int)OwnerClientId, myCamForward);
+            SubmitSwingCommandServerRpc(4100f, 0f, (int)syncedTargetId.Value, myCamForward);
+        }
+
+        // 鍵盤測試：按 Tab 鍵切換目標球
+        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn && GameManager.Instance != null)
+        {
+            int currentTarget = (int)syncedTargetId.Value;
+            int nextTarget = (currentTarget + 1) % GameManager.Instance.turnOrderList.Count;
+            syncedTargetId.Value = (ulong)nextTarget;
+            Debug.Log($"[鍵盤測試] 切換目標球為 Player {nextTarget + 1}");
         }
 
         while (swingQueue.TryDequeue(out SwingData data))
@@ -198,6 +209,10 @@ public class NetworkPlayerController : NetworkBehaviour
                     CameraFollow.Instance.MoveCamera(moveDelta);
                 }
             }
+            else if (data.type == "switch_target") // 接收 Python 的切換目標封包
+            {
+                syncedTargetId.Value = (ulong)data.target_id;
+            }
         }
     }
 
@@ -212,11 +227,17 @@ public class NetworkPlayerController : NetworkBehaviour
 
         if (targetBallRb != null)
         {
+            Collider ballCollider = targetBallRb.GetComponent<Collider>();
+            if (ballCollider != null && !ballCollider.enabled)
+            {
+                Debug.LogWarning($"玩家 {targetId + 1} 的球目前是虛體狀態 無法擊打 請切換 target_id！");
+                return;
+            }
+
             GolfBallPhysicsTest ballPhysics = targetBallRb.GetComponent<GolfBallPhysicsTest>();
             if (ballPhysics == null || !ballPhysics.CanHitBall()) return;
 
             GameManager.Instance.hasSwungThisTurn = true;
-
             ballPhysics.ExecuteHit(speed, angle, OwnerClientId, camForward);
         }
     }

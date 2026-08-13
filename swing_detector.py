@@ -133,7 +133,7 @@ last_cam_send_time = 0
 last_target_switch_time = 0.0
 target_swipe_locked = False
 # 平滑濾波器參數
-SMOOTH_FRAMES        = 8                           # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
+SMOOTH_FRAMES        = 8                             # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
 right_wrist_history  = deque(maxlen=SMOOTH_FRAMES) # 右手腕歷史座標佇列
 left_wrist_history   = deque(maxlen=SMOOTH_FRAMES) # 左手腕歷史座標佇列
 
@@ -249,7 +249,7 @@ while cap.isOpened():
                 if dl_t > 0:
                     left_speed_x = dl_x / dl_t # 水平移動速度（正=往右，負=往左）
 
-                    if abs(left_speed_x) > CAM_MOVE_THRESHOLD:           
+                    if abs(left_speed_x) > CAM_MOVE_THRESHOLD:            
                         if (now - last_cam_send_time) > CAM_SEND_INTERVAL:  
                             direction = "right" if left_speed_x > 0 else "left"  
                             cam_speed = round(min(abs(left_speed_x) / 2.0, 1.0), 2)  
@@ -310,9 +310,18 @@ while cap.isOpened():
                                 target_id = (target_id + 1) % total_targets
                                 last_target_switch_time = now
                                 target_swipe_locked = True
-                                # 【修改】顯示玩家加 1
+                                # 顯示玩家加 1
                                 print(f"[選球] 切換目標 → 球員 {target_id + 1} 的球")
-                            still_since = None  
+                                still_since = None  
+                                
+                                #  即時告訴Unity換目標 
+                                payload = {
+                                    "type": "switch_target",
+                                    "target_id": target_id
+                                }
+                                sock.sendto(json.dumps(payload).encode('utf-8'), (UDP_IP, UDP_PORT))
+                                
+                                
                         elif speed < SELECT_SPEED_MIN:
                             target_swipe_locked = False
                         

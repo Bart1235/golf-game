@@ -46,7 +46,6 @@ public class CameraFollow : MonoBehaviour
         }
         else
         {
-            // 別人的回合，視角強制同步為「當前擊球者廣播出來的視角」
             NetworkPlayerController activeController = GetActivePlayerController(currentTurnId);
             if (activeController != null)
             {
@@ -65,7 +64,16 @@ public class CameraFollow : MonoBehaviour
     private void UpdateTargetToCurrentTurnBall()
     {
         ulong currentTurnId = GameManager.Instance.currentTurnPlayerId.Value;
-        Rigidbody activeBall = GameManager.Instance.GetPlayerBall(currentTurnId);
+        ulong targetBallId = currentTurnId; // 預設瞄準當前玩家自己的球
+
+        // 向當前控制者索取他「正在瞄準的球」的 ID
+        NetworkPlayerController activeController = GetActivePlayerController(currentTurnId);
+        if (activeController != null)
+        {
+            targetBallId = activeController.syncedTargetId.Value;
+        }
+
+        Rigidbody activeBall = GameManager.Instance.GetPlayerBall(targetBallId);
 
         if (activeBall != null)
         {

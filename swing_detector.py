@@ -60,9 +60,12 @@ sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 # 動態開關控制
 is_active = True  # Host 啟動偵測器時立即開始，避免第一個 wake_up 封包遺失。
+WAKE_UP_COOLDOWN = 2.0
+wake_up_cooldown_until = 0.0
+reset_after_wake = False
 
 def command_listener():
-    global is_active
+    global is_active, wake_up_cooldown_until, reset_after_wake
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     cmd_sock.bind((UDP_IP, CMD_PORT))
     print(f"[系統] 啟動指令監聽器，Port: {CMD_PORT}")
@@ -77,6 +80,8 @@ def command_listener():
                 if not is_active:
                     print("\n[系統] 收到 wake_up 指令 喚醒偵測")
                     is_active = True
+                    wake_up_cooldown_until = time.time() + WAKE_UP_COOLDOWN
+                    reset_after_wake = True
             elif command == "sleep":
                 if is_active:
                     print("\n[系統] 收到 sleep 指令 暫停運算")
@@ -107,6 +112,10 @@ landmarker = vision.PoseLandmarker.create_from_options(options)
 CALIBRATION_FILE = get_calibration_file()
 RIGHT_WRIST = 16
 LEFT_WRIST  = 15
+RIGHT_SHOULDER = 12
+LEFT_SHOULDER  = 11
+RIGHT_HIP = 24
+LEFT_HIP  = 23
 
 # ===== 參數設定 =====
 SPEED_THRESHOLD      = 1.2   
@@ -119,7 +128,18 @@ READY_UNSTABLE_GRACE_TIME = 0.35
 READY_HOLD_TIME      = 5.0   
 SWING_COOLDOWN       = 2.0   
 WRIST_LOW_THRESHOLD  = 0.6   
+# 開始 READY 讀條時使用較嚴格的低位門檻；讀條開始後則以
+# WRIST_LOW_THRESHOLD 維持，避免手腕微小抖動反覆中斷讀條。
+READY_START_LOW_THRESHOLD = 0.68
 WRIST_RAISED_THRESHOLD = WRIST_LOW_THRESHOLD - 0.03  
+RAISED_HOLD_TIME = 0.15
+MAX_SHOULDER_WIDTH = 0.60
+FRAME_MARGIN = 0.05
+MIN_LANDMARK_VISIBILITY = 0.5
+REQUIRED_BODY_LANDMARKS = (
+    RIGHT_SHOULDER, LEFT_SHOULDER,
+    RIGHT_HIP, LEFT_HIP,
+)
 SELECT_ANGLE_RANGE = 45   
 SELECT_SPEED_MIN   = 0.8  
 TARGET_SWITCH_COOLDOWN = 0.5  
@@ -132,6 +152,8 @@ CAM_SEND_INTERVAL  = 0.05
 last_cam_send_time = 0   
 last_target_switch_time = 0.0
 target_swipe_locked = False
+target_selection_locked = False
+cam_mode_locked = False
 # 平滑濾波器參數
 SMOOTH_FRAMES        = 8                             # 平均幾幀，越大越穩但揮桿反應越慢，建議 5~10
 right_wrist_history  = deque(maxlen=SMOOTH_FRAMES) # 右手腕歷史座標佇列
@@ -161,6 +183,7 @@ swing_peak_angle = 0.0
 swing_capture_started = None
 swing_top_y = None
 swing_impact_y = None
+raised_since = None
 prev_point = None
 prev_left       = None 
 last_sent_speed = 0.0   # 最後一次送出封包時的 speed 快照
@@ -173,6 +196,14 @@ STATE_UI = {
     STATE_COOLDOWN: ("COOLDOWN - Reset", (0, 128, 255)),
     STATE_CALIBRATING: ("CALIBRATING - Swing Hard", (0, 165, 255)),
 }
+
+def is_landmark_in_frame(landmark):
+    visibility = getattr(landmark, "visibility", 1.0)
+    return (
+        visibility is not None and visibility >= MIN_LANDMARK_VISIBILITY and
+        FRAME_MARGIN <= landmark.x <= 1.0 - FRAME_MARGIN and
+        FRAME_MARGIN <= landmark.y <= 1.0 - FRAME_MARGIN
+    )
 
 print("感測器啟動...")
 print(f"將透過 UDP 發送資料到 {UDP_IP}:{UDP_PORT}")
@@ -211,6 +242,17 @@ while cap.isOpened():
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
 
     now = time.time()
+    if reset_after_wake:
+        still_since = None
+        last_still_time = 0.0
+        raised_since = None
+        target_swipe_locked = False
+        target_selection_locked = False
+        cam_mode_locked = False
+        if state in (STATE_READY, STATE_SWINGING, STATE_COOLDOWN):
+            state = STATE_WAITING
+        reset_after_wake = False
+
     timestamp_ms = int(frame_index * (1000 / fps))
     result = landmarker.detect_for_video(mp_image, timestamp_ms)
     frame_index += 1
@@ -222,6 +264,32 @@ while cap.isOpened():
         for lm in landmarks:
             cx, cy = int(lm.x * w), int(lm.y * h)
             cv2.circle(image, (cx, cy), 4, (0, 255, 0), -1)
+
+        shoulder_width = abs(
+            landmarks[RIGHT_SHOULDER].x - landmarks[LEFT_SHOULDER].x
+        )
+        body_is_in_frame = all(
+            is_landmark_in_frame(landmarks[index])
+            for index in REQUIRED_BODY_LANDMARKS
+        )
+        if shoulder_width > MAX_SHOULDER_WIDTH or not body_is_in_frame:
+            # 上半身未完整入鏡或過於靠近鏡頭時，關節點容易跳動；暫停所有手勢判定。
+            right_wrist_history.clear()
+            left_wrist_history.clear()
+            prev_point = None
+            prev_left = None
+            still_since = None
+            raised_since = None
+            swing_is_capturing = False
+            if state in (STATE_READY, STATE_SWINGING, STATE_COOLDOWN):
+                state = STATE_WAITING
+
+            cv2.putText(image, "STEP BACK - Keep upper body in frame", (10, 90),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+            cv2.imshow('AI Golf Sensor', image)
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
+            continue
 
         right_wrist = landmarks[RIGHT_WRIST]
         left_wrist  = landmarks[LEFT_WRIST]
@@ -238,7 +306,8 @@ while cap.isOpened():
         left_hand_raised = smooth_ly < CAM_HAND_HIGH_Y 
 
         # 攝影機轉向控制
-        if left_hand_raised and state == STATE_WAITING and still_since is None:
+        if (not cam_mode_locked and now >= wake_up_cooldown_until and left_hand_raised and
+                state == STATE_WAITING and still_since is None):
             cv2.putText(image, "CAM MODE", (w - 200, 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 100, 255), 2) # 畫面右上角顯示攝影機模式提示
 
@@ -303,10 +372,11 @@ while cap.isOpened():
                             calibration_peak_speed = 0.0
 
                 elif state == STATE_WAITING:
-                    if (now - last_swing_time) > SWING_COOLDOWN:
+                    if (now - last_swing_time) > SWING_COOLDOWN and now >= wake_up_cooldown_until:
                         is_swipe_right = (speed > SELECT_SPEED_MIN and -SELECT_ANGLE_RANGE <= angle <= SELECT_ANGLE_RANGE)
                         if is_swipe_right and still_since is None:
-                            if not target_swipe_locked and (now - last_target_switch_time) >= TARGET_SWITCH_COOLDOWN:
+                            if (not target_selection_locked and not target_swipe_locked and
+                                    (now - last_target_switch_time) >= TARGET_SWITCH_COOLDOWN):
                                 target_id = (target_id + 1) % total_targets
                                 last_target_switch_time = now
                                 target_swipe_locked = True
@@ -325,14 +395,26 @@ while cap.isOpened():
                         elif speed < SELECT_SPEED_MIN:
                             target_swipe_locked = False
                         
-                        wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
-                        if speed < STILL_THRESHOLD and wrist_is_low:
+                        both_wrists_low = (
+                            smooth_ry > WRIST_LOW_THRESHOLD and
+                            smooth_ly > WRIST_LOW_THRESHOLD
+                        )
+                        ready_pose_is_valid = (
+                            smooth_ry > READY_START_LOW_THRESHOLD and
+                            smooth_ly > READY_START_LOW_THRESHOLD
+                            if still_since is None
+                            else both_wrists_low
+                        )
+                        if speed < STILL_THRESHOLD and ready_pose_is_valid:
                             last_still_time = now
                             if still_since is None:
                                 still_since = now  # 開始計靜止時間
                             elif (now - still_since) >= READY_HOLD_TIME:
                                 state = STATE_READY  # 靜止夠久，進入預備完成
+                                raised_since = None
                                 target_swipe_locked = True
+                                target_selection_locked = True
+                                cam_mode_locked = True
                                 print("[狀態] 預備完成，等待揮桿")
                         else:
                             if (not is_swipe_right and
@@ -341,10 +423,16 @@ while cap.isOpened():
 
                 elif state == STATE_READY:
                     if smooth_ry < WRIST_RAISED_THRESHOLD:
-                        state = STATE_SWINGING
-                        swing_top_y = smooth_ry
-                        swing_impact_y = None
-                        print("[狀態] 偵測到上桿，等待回到低位擊球區間")
+                        if raised_since is None:
+                            raised_since = now
+                        elif (now - raised_since) >= RAISED_HOLD_TIME:
+                            state = STATE_SWINGING
+                            swing_top_y = smooth_ry
+                            swing_impact_y = None
+                            raised_since = None
+                            print("[狀態] 偵測到上桿，等待回到低位擊球區間")
+                    else:
+                        raised_since = None
 
                 elif state == STATE_SWINGING:
                     wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
@@ -406,12 +494,12 @@ while cap.isOpened():
                             swing_capture_started = None
                             swing_top_y = None
                             swing_impact_y = None
+                            raised_since = None
                             state = STATE_COOLDOWN
 
                 elif state == STATE_COOLDOWN:
                     if (now - last_swing_time) > SWING_COOLDOWN:
                         state = STATE_WAITING
-                        target_swipe_locked = False
                         print("[狀態] 冷卻完成，請再次進入預備姿勢")
 
                 # 畫面顯示即時速度與角度
@@ -433,6 +521,10 @@ while cap.isOpened():
 
     cv2.putText(image, label, (10, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.9, color, 2)
     cv2.putText(image, f"Target: Player {target_id + 1}", (10, h - 50), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 200, 0), 2)
+    if now < wake_up_cooldown_until:
+        remaining = wake_up_cooldown_until - now
+        cv2.putText(image, f"WAKING UP - Please wait {remaining:.1f}s", (10, 90),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
     
     cv2.imshow('AI Golf Sensor', image)
     key = cv2.waitKey(1) & 0xFF

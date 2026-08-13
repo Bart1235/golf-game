@@ -184,12 +184,9 @@ public class NetworkPlayerController : NetworkBehaviour
         }
 
         // 鍵盤測試：按 Tab 鍵切換目標球
-        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn && GameManager.Instance != null)
+        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn)
         {
-            int currentTarget = (int)syncedTargetId.Value;
-            int nextTarget = (currentTarget + 1) % GameManager.Instance.turnOrderList.Count;
-            syncedTargetId.Value = (ulong)nextTarget;
-            Debug.Log($"[鍵盤測試] 切換目標球為 Player {nextTarget + 1}");
+            SwitchToNextAvailableTarget();
         }
 
         while (swingQueue.TryDequeue(out SwingData data))
@@ -199,7 +196,7 @@ public class NetworkPlayerController : NetworkBehaviour
             if (data.type == "swing")
             {
                 Vector3 myCamForward = Camera.main.transform.forward;
-                SubmitSwingCommandServerRpc(data.speed, data.angle, data.target_id, myCamForward);
+                SubmitSwingCommandServerRpc(data.speed, data.angle, (int)syncedTargetId.Value, myCamForward); 
             }
             else if (data.type == "camera")
             {
@@ -209,10 +206,37 @@ public class NetworkPlayerController : NetworkBehaviour
                     CameraFollow.Instance.MoveCamera(moveDelta);
                 }
             }
-            else if (data.type == "switch_target") // 接收 Python 的切換目標封包
+            else if (data.type == "switch_target")
             {
-                syncedTargetId.Value = (ulong)data.target_id;
+                
+                SwitchToNextAvailableTarget();
             }
+        }
+    }
+
+    private void SwitchToNextAvailableTarget()
+    {
+        List<ulong> availableIds = new List<ulong>();
+        foreach (var netObj in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
+        {
+            if (netObj.gameObject.name.Contains("ball") || netObj.gameObject.name.Contains("Ball"))
+            {
+                if (!availableIds.Contains(netObj.OwnerClientId))
+                {
+                    availableIds.Add(netObj.OwnerClientId);
+                }
+            }
+        }
+
+        if (availableIds.Count > 0)
+        {
+            availableIds.Sort(); // 確保切換順序是 Player 1 -> 2 -> 3
+            int currentIndex = availableIds.IndexOf(syncedTargetId.Value);
+            if (currentIndex == -1) currentIndex = 0; // 防呆
+
+            int nextIndex = (currentIndex + 1) % availableIds.Count;
+            syncedTargetId.Value = availableIds[nextIndex];
+            Debug.Log($"[目標切換] 成功切換目標球為 Player {syncedTargetId.Value + 1}");
         }
     }
 

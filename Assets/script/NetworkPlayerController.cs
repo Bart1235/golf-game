@@ -34,6 +34,7 @@ public class NetworkPlayerController : NetworkBehaviour
     private float nextUdpStartAttemptTime;
     private float lastStateSyncTime = 0f;
     private const float StateSyncInterval = 1.0f;
+    private bool isCalibrating;
 
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
 
@@ -91,6 +92,7 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.Log("[Python 控制] 本機玩家回合結束，關閉監聽並休眠 Python");
             StopUdpReceiver();
             SendUdpCommand("sleep");
+            isCalibrating = false;
             SwingStatusUI.Instance?.ShowStatus("SLEEPING", "SLEEPING - Waiting for your turn", (int)syncedTargetId.Value, 0f, 0f);
             lastStateSyncTime = Time.unscaledTime;
         }
@@ -184,14 +186,22 @@ public class NetworkPlayerController : NetworkBehaviour
         }
 
         // 鍵盤測試：按空白鍵揮桿
-        if (Input.GetKeyDown(KeyCode.Space) && isMyTurn)
+        if (Input.GetKeyDown(KeyCode.M) && isMyTurn &&
+            GameManager.Instance.currentGameState.Value == GameManager.GameState.Playing)
+        {
+            isCalibrating = true;
+            SendUdpCommand("start_calibration");
+            Debug.Log("[Calibration] Started from M key.");
+        }
+
+        if (Input.GetKeyDown(KeyCode.Space) && isMyTurn && !isCalibrating)
         {
             Vector3 myCamForward = Camera.main.transform.forward;
             SubmitSwingCommandServerRpc(4100f, 0f, (int)syncedTargetId.Value, myCamForward);
         }
 
         // 鍵盤測試：按 Tab 鍵切換目標球
-        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn)
+        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn && !isCalibrating)
         {
             SwitchToNextAvailableTarget();
         }
@@ -202,6 +212,7 @@ public class NetworkPlayerController : NetworkBehaviour
 
             if (data.type == "swing")
             {
+                if (isCalibrating) continue;
                 Vector3 myCamForward = Camera.main.transform.forward;
                 SubmitSwingCommandServerRpc(data.speed, data.angle, (int)syncedTargetId.Value, myCamForward);
             }
@@ -219,6 +230,11 @@ public class NetworkPlayerController : NetworkBehaviour
             }
             else if (data.type == "sensor_status")
             {
+                if (data.state == "CALIBRATING") isCalibrating = true;
+                else if (data.state == "WAITING" || data.state == "READY" ||
+                         data.state == "SWINGING" || data.state == "COOLDOWN" ||
+                         data.state == "SLEEPING") isCalibrating = false;
+
                 SwingStatusUI.Instance?.ShowStatus(
                     data.state,
                     data.message,

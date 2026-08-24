@@ -59,7 +59,7 @@ CMD_PORT = 5053 # 接收 Unity 指令的 Port
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
 # Unity play mode uses an in-game HUD. Enable this only when debugging detection.
-SHOW_DEBUG_WINDOW = False
+SHOW_DEBUG_WINDOW = True
 STATUS_SEND_INTERVAL = 0.20
 last_status_send_time = 0.0
 last_status_signature = None
@@ -69,9 +69,10 @@ is_active = True  # Host 啟動偵測器時立即開始，避免第一個 wake_u
 WAKE_UP_COOLDOWN = 2.0
 wake_up_cooldown_until = 0.0
 reset_after_wake = False
+calibration_requested = False
 
 def command_listener():
-    global is_active, wake_up_cooldown_until, reset_after_wake, target_id
+    global is_active, wake_up_cooldown_until, reset_after_wake, target_id, calibration_requested
     cmd_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     cmd_sock.bind((UDP_IP, CMD_PORT))
     print(f"[系統] 啟動指令監聽器，Port: {CMD_PORT}")
@@ -92,6 +93,9 @@ def command_listener():
             elif command == "target_update":
                 target_id = int(msg.get("target_id", target_id))
                 print(f"[選球] Unity 已切換至 Player {target_id + 1}")
+            elif command == "start_calibration":
+                calibration_requested = True
+                print("[Calibration] Start request received from Unity.")
             elif command == "sleep":
                 if is_active:
                     print("\n[系統] 收到 sleep 指令 暫停運算")
@@ -133,6 +137,7 @@ SPEED_MIN_RAW        = 1.2
 SPEED_MAX_RAW        = 5.0   
 CALIBRATION_SWINGS   = 3     
 CALIBRATION_IMPACT_WINDOW = 0.2  
+CALIBRATION_READY_HOLD_TIME = 1.0
 STILL_THRESHOLD      = 0.40  
 READY_UNSTABLE_GRACE_TIME = 0.35
 READY_HOLD_TIME      = 5.0   
@@ -185,6 +190,13 @@ calibration_speeds = []
 calibration_is_capturing = False
 calibration_peak_speed = 0.0
 calibration_capture_started = None
+CALIBRATION_WAITING_FOR_READY = "WAITING_FOR_READY"
+CALIBRATION_WAITING_FOR_RAISE = "WAITING_FOR_RAISE"
+CALIBRATION_WAITING_FOR_IMPACT = "WAITING_FOR_IMPACT"
+calibration_phase = CALIBRATION_WAITING_FOR_READY
+calibration_still_since = None
+calibration_raised_since = None
+calibration_top_y = None
 swing_is_capturing = False
 swing_peak_speed = 0.0
 swing_peak_angle = 0.0
@@ -203,6 +215,26 @@ STATE_UI = {
     STATE_COOLDOWN: ("COOLDOWN - Reset", (0, 128, 255)),
     STATE_CALIBRATING: ("CALIBRATING - Swing Hard", (0, 165, 255)),
 }
+
+CALIBRATION_UI = {
+    CALIBRATION_WAITING_FOR_READY: ("CALIBRATING - Hold Ready", (0, 165, 255)),
+    CALIBRATION_WAITING_FOR_RAISE: ("CALIBRATING - Raise Right Hand", (0, 165, 255)),
+    CALIBRATION_WAITING_FOR_IMPACT: ("CALIBRATING - Swing Hard", (0, 165, 255)),
+}
+
+def reset_calibration_attempt():
+    """Discard an incomplete calibration swing and require a fresh ready pose."""
+    global calibration_phase, calibration_still_since, calibration_raised_since
+    global calibration_top_y, calibration_is_capturing, calibration_peak_speed
+    global calibration_capture_started
+
+    calibration_phase = CALIBRATION_WAITING_FOR_READY
+    calibration_still_since = None
+    calibration_raised_since = None
+    calibration_top_y = None
+    calibration_is_capturing = False
+    calibration_peak_speed = 0.0
+    calibration_capture_started = None
 
 def send_sensor_status(status, message, force=False):
     """Send the current detector state to Unity without flooding the UDP receiver."""
@@ -277,6 +309,19 @@ while cap.isOpened():
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=image_rgb)
 
     now = time.time()
+    if calibration_requested:
+        calibration_requested = False
+        calibration_speeds.clear()
+        speed_max_raw = SPEED_MAX_RAW
+        last_swing_time = 0
+        still_since = None
+        reset_calibration_attempt()
+        state = STATE_CALIBRATING
+        target_swipe_locked = True
+        target_selection_locked = True
+        cam_mode_locked = True
+        print("[Calibration] Reset complete. Hold a stable ready pose.")
+
     if reset_after_wake:
         still_since = None
         last_still_time = 0.0
@@ -284,6 +329,8 @@ while cap.isOpened():
         target_swipe_locked = False
         target_selection_locked = False
         cam_mode_locked = False
+        if state == STATE_CALIBRATING:
+            reset_calibration_attempt()
         if state in (STATE_READY, STATE_SWINGING, STATE_COOLDOWN):
             state = STATE_WAITING
         reset_after_wake = False
@@ -315,6 +362,8 @@ while cap.isOpened():
             still_since = None
             raised_since = None
             swing_is_capturing = False
+            if state == STATE_CALIBRATING:
+                reset_calibration_attempt()
             if state in (STATE_READY, STATE_SWINGING, STATE_COOLDOWN):
                 state = STATE_WAITING
 
@@ -374,31 +423,65 @@ while cap.isOpened():
 
                 # 狀態機邏輯
                 if state == STATE_CALIBRATING:
-                    wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
-                    if not calibration_is_capturing:
-                        if (wrist_is_low and speed > SPEED_THRESHOLD and (now - last_swing_time) > SWING_COOLDOWN):
-                            calibration_is_capturing = True
-                            calibration_peak_speed = speed
-                            calibration_capture_started = now
-                            print("[校正] 偵測到低位揮桿...")
-                    else:
-                        if wrist_is_low:
-                            calibration_peak_speed = max(calibration_peak_speed, speed)
+                    both_wrists_low = (
+                        smooth_ry > WRIST_LOW_THRESHOLD and
+                        smooth_ly > WRIST_LOW_THRESHOLD
+                    )
 
-                        if (now - calibration_capture_started) >= CALIBRATION_IMPACT_WINDOW:
-                            calibration_speeds.append(calibration_peak_speed)
-                            last_swing_time = now
-                            calibration_is_capturing = False
-                            calibration_capture_started = None
-                            print(f"[校正] 峰值：{calibration_peak_speed:.3f}")
+                    if calibration_phase == CALIBRATION_WAITING_FOR_READY:
+                        if both_wrists_low and speed < STILL_THRESHOLD:
+                            if calibration_still_since is None:
+                                calibration_still_since = now
+                            elif (now - calibration_still_since) >= CALIBRATION_READY_HOLD_TIME:
+                                calibration_phase = CALIBRATION_WAITING_FOR_RAISE
+                                calibration_raised_since = None
+                                print("[Calibration] Ready pose confirmed. Raise your right hand.")
+                        else:
+                            calibration_still_since = None
 
-                            if len(calibration_speeds) >= CALIBRATION_SWINGS:
-                                speed_max_raw = calculate_calibration_speed(calibration_speeds)
-                                state = STATE_WAITING
-                                still_since = None
-                                print(f"[校正完成] SPEED_MAX_RAW 更新為 {speed_max_raw:.3f}")
-                                save_calibration(speed_max_raw)
-                            calibration_peak_speed = 0.0
+                    elif calibration_phase == CALIBRATION_WAITING_FOR_RAISE:
+                        if smooth_ry < WRIST_RAISED_THRESHOLD:
+                            if calibration_raised_since is None:
+                                calibration_raised_since = now
+                            elif (now - calibration_raised_since) >= RAISED_HOLD_TIME:
+                                calibration_phase = CALIBRATION_WAITING_FOR_IMPACT
+                                calibration_top_y = smooth_ry
+                                calibration_raised_since = None
+                                print("[Calibration] Backswing detected. Swing down hard.")
+                        else:
+                            calibration_raised_since = None
+
+                    elif calibration_phase == CALIBRATION_WAITING_FOR_IMPACT:
+                        calibration_top_y = min(calibration_top_y, smooth_ry)
+                        wrist_is_low = smooth_ry > WRIST_LOW_THRESHOLD
+
+                        if not calibration_is_capturing:
+                            if (wrist_is_low and speed > SPEED_THRESHOLD and
+                                    (now - last_swing_time) > SWING_COOLDOWN):
+                                calibration_is_capturing = True
+                                calibration_peak_speed = speed
+                                calibration_capture_started = now
+                                print("[Calibration] Impact detected. Recording speed...")
+                        else:
+                            if wrist_is_low:
+                                calibration_peak_speed = max(calibration_peak_speed, speed)
+
+                            if (now - calibration_capture_started) >= CALIBRATION_IMPACT_WINDOW:
+                                calibration_speeds.append(calibration_peak_speed)
+                                last_swing_time = now
+                                print(f"[Calibration] Swing {len(calibration_speeds)} speed: {calibration_peak_speed:.3f}")
+
+                                if len(calibration_speeds) >= CALIBRATION_SWINGS:
+                                    speed_max_raw = calculate_calibration_speed(calibration_speeds)
+                                    state = STATE_WAITING
+                                    still_since = None
+                                    target_swipe_locked = False
+                                    target_selection_locked = False
+                                    cam_mode_locked = False
+                                    print(f"[Calibration complete] SPEED_MAX_RAW set to {speed_max_raw:.3f}")
+                                    save_calibration(speed_max_raw)
+
+                                reset_calibration_attempt()
 
                 elif state == STATE_WAITING:
                     if (now - last_swing_time) > SWING_COOLDOWN and now >= wake_up_cooldown_until:
@@ -538,6 +621,9 @@ while cap.isOpened():
         prev_point = cur_point
 
     label, color = STATE_UI[state]
+    if state == STATE_CALIBRATING:
+        label, color = CALIBRATION_UI[calibration_phase]
+        label = f"{label} ({len(calibration_speeds)} / {CALIBRATION_SWINGS})"
     status_state = state
     status_message = label
     if not result.pose_landmarks:
@@ -577,6 +663,7 @@ while cap.isOpened():
         swing_is_capturing = False
         swing_top_y = None
         swing_impact_y = None
+        reset_calibration_attempt()
         state = STATE_CALIBRATING
 
 cap.release()

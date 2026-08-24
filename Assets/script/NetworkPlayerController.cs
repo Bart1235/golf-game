@@ -12,6 +12,8 @@ using System.Collections.Generic;
 public class SwingData
 {
     public string type;
+    public string state;
+    public string message;
     public float speed;
     public float angle;
     public int target_id;
@@ -57,6 +59,7 @@ public class NetworkPlayerController : NetworkBehaviour
             else
             {
                 SendUdpCommand("sleep");
+                SwingStatusUI.Instance?.ShowStatus("SLEEPING", "SLEEPING - Waiting for your turn", (int)syncedTargetId.Value, 0f, 0f);
             }
         }
     }
@@ -88,6 +91,7 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.Log("[Python 控制] 本機玩家回合結束，關閉監聽並休眠 Python");
             StopUdpReceiver();
             SendUdpCommand("sleep");
+            SwingStatusUI.Instance?.ShowStatus("SLEEPING", "SLEEPING - Waiting for your turn", (int)syncedTargetId.Value, 0f, 0f);
             lastStateSyncTime = Time.unscaledTime;
         }
     }
@@ -212,6 +216,15 @@ public class NetworkPlayerController : NetworkBehaviour
             else if (data.type == "switch_target")
             {
                 SwitchToNextAvailableTarget();
+            }
+            else if (data.type == "sensor_status")
+            {
+                SwingStatusUI.Instance?.ShowStatus(
+                    data.state,
+                    data.message,
+                    data.target_id,
+                    data.speed,
+                    data.angle);
             }
         }
     }

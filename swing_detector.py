@@ -58,6 +58,12 @@ UDP_PORT = 5052 # 發送給 Unity 的 Port
 CMD_PORT = 5053 # 接收 Unity 指令的 Port
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 
+# Unity play mode uses an in-game HUD. Enable this only when debugging detection.
+SHOW_DEBUG_WINDOW = False
+STATUS_SEND_INTERVAL = 0.20
+last_status_send_time = 0.0
+last_status_signature = None
+
 # 動態開關控制
 is_active = True  # Host 啟動偵測器時立即開始，避免第一個 wake_up 封包遺失。
 WAKE_UP_COOLDOWN = 2.0
@@ -198,6 +204,36 @@ STATE_UI = {
     STATE_CALIBRATING: ("CALIBRATING - Swing Hard", (0, 165, 255)),
 }
 
+def send_sensor_status(status, message, force=False):
+    """Send the current detector state to Unity without flooding the UDP receiver."""
+    global last_status_send_time, last_status_signature
+
+    now = time.time()
+    signature = (status, message, target_id, round(last_sent_speed, 1), round(last_sent_angle, 1))
+    if (not force and signature == last_status_signature and
+            now - last_status_send_time < STATUS_SEND_INTERVAL):
+        return
+
+    payload = {
+        "type": "sensor_status",
+        "state": status,
+        "message": message,
+        "target_id": target_id,
+        "speed": last_sent_speed,
+        "angle": last_sent_angle,
+    }
+    sock.sendto(json.dumps(payload).encode("utf-8"), (UDP_IP, UDP_PORT))
+    last_status_send_time = now
+    last_status_signature = signature
+
+def show_debug_window(image):
+    """Keep the OpenCV preview available for debugging, but hide it in normal play."""
+    if not SHOW_DEBUG_WINDOW:
+        return None
+
+    cv2.imshow("AI Golf Sensor", image)
+    return cv2.waitKey(1) & 0xFF
+
 def is_landmark_in_frame(landmark):
     visibility = getattr(landmark, "visibility", 1.0)
     return (
@@ -231,9 +267,8 @@ while cap.isOpened():
         cv2.rectangle(image, (0, 0), (w, 80), (0, 0, 0), -1)
         cv2.putText(image, "SLEEPING MODE", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
         cv2.putText(image, "Waiting for your turn...", (w//2 - 100, h//2), cv2.FONT_HERSHEY_SIMPLEX, 1, (200, 200, 200), 2)
-        cv2.imshow('AI Golf Sensor', image)
-        
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+        send_sensor_status("SLEEPING", "SLEEPING - Waiting for your turn")
+        if show_debug_window(image) == ord("q"):
             break
         continue
 
@@ -285,8 +320,8 @@ while cap.isOpened():
 
             cv2.putText(image, "STEP BACK - Keep upper body in frame", (10, 90),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-            cv2.imshow('AI Golf Sensor', image)
-            if cv2.waitKey(1) & 0xFF == ord('q'):
+            send_sensor_status("STEP_BACK", "STEP BACK - Keep upper body in frame")
+            if show_debug_window(image) == ord("q"):
                 break
             continue
 
@@ -503,6 +538,11 @@ while cap.isOpened():
         prev_point = cur_point
 
     label, color = STATE_UI[state]
+    status_state = state
+    status_message = label
+    if not result.pose_landmarks:
+        status_state = "NO_POSE"
+        status_message = "STEP INTO VIEW - Upper body required"
     if state == STATE_CALIBRATING:
         cv2.putText(image, f"Full swings: {len(calibration_speeds)} / {CALIBRATION_SWINGS}", (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
     if state == STATE_WAITING and still_since is not None:
@@ -521,13 +561,15 @@ while cap.isOpened():
         remaining = wake_up_cooldown_until - now
         cv2.putText(image, f"WAKING UP - Please wait {remaining:.1f}s", (10, 90),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 165, 255), 2)
+        status_state = "WAKING_UP"
+        status_message = "WAKING UP - Please wait"
     
-    cv2.imshow('AI Golf Sensor', image)
-    key = cv2.waitKey(1) & 0xFF
-
-    if key == ord('q'):
+    send_sensor_status(status_state, status_message)
+    key = show_debug_window(image)
+    if key == ord("q"):
         break
-    elif key == ord('r'):
+
+    if key == ord("r"):
         calibration_speeds.clear()
         speed_max_raw = SPEED_MAX_RAW
         still_since = None

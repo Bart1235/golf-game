@@ -2,7 +2,6 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 using Unity.Netcode;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -13,12 +12,28 @@ public class GameManager : NetworkBehaviour
     public enum GameState { WaitingInLobby, Playing, GameOver }
     public NetworkVariable<GameState> currentGameState = new NetworkVariable<GameState>(GameState.WaitingInLobby);
 
+    [System.Serializable]
+    public class MapConfig
+    {
+        public string mapName = "Map";
+        public Transform teeStartPoint;
+        public Transform targetHole;
+        public Transform lobbyCameraPoint;
+    }
+
     [Header("遊戲設定")]
     public GameObject[] ballPrefabs;
     public Transform teeStartPoint;
     public Transform targetHole;
     public int maxRounds = 10;
     public Dictionary<ulong, Rigidbody> playerBalls = new Dictionary<ulong, Rigidbody>();
+
+    [Header("地圖選擇設定")]
+    public MapConfig[] maps;
+    public Button[] mapSelectButtons;
+    public GameObject[] mapHighlightFrames;
+    public TMP_Text selectedMapNameText;
+    public NetworkVariable<int> selectedMapIndex = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     [Header("大廳 (Lobby) UI 設定")]
     public GameObject lobbyPanel;
@@ -27,6 +42,19 @@ public class GameManager : NetworkBehaviour
     public Button readyButton;
     public Button startGameButton;
     public Button leaveButton;
+
+    [Header("左上角即時播報 (HUD) UI 設定")]
+    public GameObject hudPanel;
+    public TMP_Text currentTurnText;
+    public TMP_Text scoreRankText;
+    public TMP_Text distanceRankText;
+
+    [Header("結算播報 (GameOver) UI 設定")]
+    public GameObject gameOverPanel;
+    public TMP_Text winnerText;
+    public TMP_Text finalScoreRankText;
+    public Button returnToLobbyButton;
+    public Button gameOverLeaveButton;
 
     [Header("回合制設定")]
     public List<ulong> turnOrderList = new List<ulong>();
@@ -38,9 +66,11 @@ public class GameManager : NetworkBehaviour
     private Dictionary<ulong, float> playerScores = new Dictionary<ulong, float>();
     private Dictionary<ulong, float> playerBestDistances = new Dictionary<ulong, float>();
     private Dictionary<ulong, bool> playerReadyStatus = new Dictionary<ulong, bool>();
+    private Dictionary<ulong, string> playerNames = new Dictionary<ulong, string>();
     private string roomJoinCode = "";
 
     public bool IsGameOver => currentGameState.Value == GameState.GameOver || currentGameState.Value == GameState.WaitingInLobby;
+    public bool IsInLobbyView => lobbyPanel != null && lobbyPanel.activeSelf;
 
     private void Awake()
     {
@@ -51,18 +81,39 @@ public class GameManager : NetworkBehaviour
     private void Start()
     {
         if (lobbyPanel != null) lobbyPanel.SetActive(false);
+        if (hudPanel != null) hudPanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+
         if (readyButton != null) readyButton.onClick.AddListener(OnReadyButtonClicked);
         if (startGameButton != null) startGameButton.onClick.AddListener(OnStartGameButtonClicked);
         if (leaveButton != null) leaveButton.onClick.AddListener(LeaveRoom);
+        if (returnToLobbyButton != null) returnToLobbyButton.onClick.AddListener(OnReturnToLobbyClicked);
+        if (gameOverLeaveButton != null) gameOverLeaveButton.onClick.AddListener(LeaveRoom);
+
+        if (mapSelectButtons != null)
+        {
+            for (int i = 0; i < mapSelectButtons.Length; i++)
+            {
+                int mapIdx = i;
+                if (mapSelectButtons[i] != null)
+                {
+                    mapSelectButtons[i].onClick.AddListener(() => OnMapButtonClicked(mapIdx));
+                }
+            }
+        }
     }
 
     public override void OnNetworkSpawn()
     {
-        currentTurnPlayerId.OnValueChanged += (prev, current) => UpdateAllBallsVisibility();
-        currentRound.OnValueChanged += (prev, current) => UpdateAllBallsVisibility();
+        currentTurnPlayerId.OnValueChanged += HandleTurnChangedForVisibility;
+        currentRound.OnValueChanged += HandleRoundChangedForVisibility;
+        selectedMapIndex.OnValueChanged += HandleSelectedMapChanged;
 
         NetworkManager.Singleton.OnClientConnectedCallback += HandleClientConnected;
         NetworkManager.Singleton.OnClientDisconnectCallback += HandleClientDisconnect;
+
+        UpdateMapButtonsInteractable();
+        ApplyMapSelection(selectedMapIndex.Value);
 
         if (IsServer)
         {
@@ -71,14 +122,17 @@ public class GameManager : NetworkBehaviour
         else
         {
             if (lobbyPanel != null) lobbyPanel.SetActive(true);
+            if (hudPanel != null) hudPanel.SetActive(false);
+            if (gameOverPanel != null) gameOverPanel.SetActive(false);
             if (startGameButton != null) startGameButton.gameObject.SetActive(false);
         }
     }
 
     public override void OnNetworkDespawn()
     {
-        currentTurnPlayerId.OnValueChanged -= (prev, current) => UpdateAllBallsVisibility();
-        currentRound.OnValueChanged -= (prev, current) => UpdateAllBallsVisibility();
+        currentTurnPlayerId.OnValueChanged -= HandleTurnChangedForVisibility;
+        currentRound.OnValueChanged -= HandleRoundChangedForVisibility;
+        selectedMapIndex.OnValueChanged -= HandleSelectedMapChanged;
 
         if (NetworkManager.Singleton != null)
         {
@@ -87,12 +141,117 @@ public class GameManager : NetworkBehaviour
         }
     }
 
+    private void HandleTurnChangedForVisibility(ulong prev, ulong current) => UpdateAllBallsVisibility();
+    private void HandleRoundChangedForVisibility(int prev, int current) => UpdateAllBallsVisibility();
+    private void HandleSelectedMapChanged(int prev, int current) => ApplyMapSelection(current);
+
+    private void OnMapButtonClicked(int mapIndex)
+    {
+        if (!IsServer) return;
+        if (currentGameState.Value == GameState.Playing) return;
+        if (maps == null || mapIndex < 0 || mapIndex >= maps.Length) return;
+
+        selectedMapIndex.Value = mapIndex;
+    }
+
+    private void UpdateMapButtonsInteractable()
+    {
+        if (mapSelectButtons == null) return;
+        foreach (var btn in mapSelectButtons)
+        {
+            if (btn != null) btn.interactable = IsServer;
+        }
+    }
+
+    private void ApplyMapSelection(int index)
+    {
+        if (maps != null && index >= 0 && index < maps.Length)
+        {
+            if (maps[index].teeStartPoint != null) teeStartPoint = maps[index].teeStartPoint;
+            if (maps[index].targetHole != null) targetHole = maps[index].targetHole;
+            if (selectedMapNameText != null) selectedMapNameText.text = maps[index].mapName;
+        }
+
+        if (mapHighlightFrames != null)
+        {
+            for (int i = 0; i < mapHighlightFrames.Length; i++)
+            {
+                if (mapHighlightFrames[i] != null)
+                {
+                    mapHighlightFrames[i].SetActive(i == index);
+                }
+            }
+        }
+    }
+
+    public Transform GetCurrentLobbyCameraPoint()
+    {
+        int idx = selectedMapIndex.Value;
+        if (maps != null && idx >= 0 && idx < maps.Length)
+        {
+            return maps[idx].lobbyCameraPoint;
+        }
+        return null;
+    }
+
     public void OpenLobby(string joinCode)
     {
         roomJoinCode = joinCode;
         if (lobbyPanel != null) lobbyPanel.SetActive(true);
+        if (hudPanel != null) hudPanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
         if (joinCodeText != null) joinCodeText.text = $"ROOM CODE: {joinCode}";
         if (startGameButton != null) startGameButton.gameObject.SetActive(true);
+
+        UpdateMapButtonsInteractable();
+        ApplyMapSelection(selectedMapIndex.Value);
+
+        if (IsServer)
+        {
+            RefreshLobbyUI();
+        }
+    }
+
+    public void RegisterPlayerName(ulong clientId, string playerName)
+    {
+        if (!IsServer) return;
+
+        playerNames[clientId] = string.IsNullOrWhiteSpace(playerName)
+            ? $"Player {clientId + 1}"
+            : playerName;
+
+        RefreshLobbyUI();
+
+        if (currentGameState.Value == GameState.Playing)
+        {
+            RefreshHUD();
+        }
+    }
+
+    public string GetPlayerName(ulong clientId)
+    {
+        if (playerNames.TryGetValue(clientId, out string cachedName) && !string.IsNullOrEmpty(cachedName))
+        {
+            return cachedName;
+        }
+
+        if (NetworkManager.Singleton != null && NetworkManager.Singleton.SpawnManager != null)
+        {
+            foreach (var obj in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
+            {
+                if (obj.IsPlayerObject && obj.OwnerClientId == clientId)
+                {
+                    NetworkPlayerController controller = obj.GetComponent<NetworkPlayerController>();
+                    if (controller != null)
+                    {
+                        string syncedName = controller.syncedPlayerName.Value.ToString();
+                        if (!string.IsNullOrEmpty(syncedName)) return syncedName;
+                    }
+                }
+            }
+        }
+
+        return $"Player {clientId + 1}";
     }
 
     private void HandleClientConnected(ulong clientId)
@@ -103,6 +262,10 @@ public class GameManager : NetworkBehaviour
             turnOrderList.Add(clientId);
             playerScores[clientId] = 0f;
             playerReadyStatus[clientId] = false;
+            if (!playerNames.ContainsKey(clientId))
+            {
+                playerNames[clientId] = $"Player {clientId + 1}";
+            }
             RefreshLobbyUI();
         }
     }
@@ -111,7 +274,7 @@ public class GameManager : NetworkBehaviour
     {
         if (!IsServer && (clientId == 0 || clientId == NetworkManager.Singleton.LocalClientId))
         {
-            Debug.Log("[系統] 與伺服器(Host)失去連線，返回開始畫面！");
+            Debug.Log("[System] Disconnected from Host, returning to start screen.");
             LeaveRoom();
             return;
         }
@@ -125,11 +288,17 @@ public class GameManager : NetworkBehaviour
 
             turnOrderList.Remove(clientId);
             playerScores.Remove(clientId);
+            playerBestDistances.Remove(clientId);
             playerReadyStatus.Remove(clientId);
+            playerNames.Remove(clientId);
 
             if (playerBalls.ContainsKey(clientId))
             {
-                if (playerBalls[clientId] != null) playerBalls[clientId].gameObject.GetComponent<NetworkObject>().Despawn();
+                if (playerBalls[clientId] != null)
+                {
+                    NetworkObject netObj = playerBalls[clientId].gameObject.GetComponent<NetworkObject>();
+                    if (netObj != null && netObj.IsSpawned) netObj.Despawn();
+                }
                 playerBalls.Remove(clientId);
             }
 
@@ -160,6 +329,8 @@ public class GameManager : NetworkBehaviour
                     hasSwungThisTurn = false;
                     SpawnBallForPlayer(currentTurnPlayerId.Value);
                 }
+
+                RefreshHUD();
             }
         }
     }
@@ -188,9 +359,10 @@ public class GameManager : NetworkBehaviour
             if (isReady) readyCount++;
             string readyMark = isReady ? "<color=#00FF00>[Ready]</color>" : "<color=#FF0000>[X]</color>";
             string hostMark = (id == NetworkManager.ServerClientId) ? " (Host)" : "";
-            listStr += $"Player{id + 1}{hostMark} {readyMark}\n";
+            listStr += $"{GetPlayerName(id)}{hostMark} {readyMark}\n";
         }
-        UpdateLobbyUIClientRpc(roomJoinCode, listStr, readyCount == turnOrderList.Count);
+        bool allReady = turnOrderList.Count > 0 && readyCount == turnOrderList.Count;
+        UpdateLobbyUIClientRpc(roomJoinCode, listStr, allReady);
     }
 
     [ClientRpc]
@@ -206,8 +378,32 @@ public class GameManager : NetworkBehaviour
         if (IsServer) StartGame();
     }
 
+    private void DespawnAllBalls()
+    {
+        foreach (var rb in playerBalls.Values)
+        {
+            if (rb != null)
+            {
+                NetworkObject netObj = rb.gameObject.GetComponent<NetworkObject>();
+                if (netObj != null && netObj.IsSpawned) netObj.Despawn();
+            }
+        }
+        playerBalls.Clear();
+    }
+
     private void StartGame()
     {
+        if (turnOrderList.Count == 0) return;
+
+        ApplyMapSelection(selectedMapIndex.Value);
+
+        DespawnAllBalls();
+        playerBestDistances.Clear();
+        foreach (var id in turnOrderList)
+        {
+            playerScores[id] = 0f;
+        }
+
         foreach (var client in NetworkManager.Singleton.ConnectedClients.Values)
         {
             if (client.PlayerObject == null) continue;
@@ -219,16 +415,23 @@ public class GameManager : NetworkBehaviour
         currentRound.Value = 1;
         hasSwungThisTurn = false;
         currentTurnPlayerId.Value = turnOrderList[0];
-        Debug.Log($"[系統] 第 {currentRound.Value} 回合開始，輪到玩家 {currentTurnPlayerId.Value + 1} 擊球！\n{GenerateLeaderboardString()}");
 
         SpawnBallForPlayer(currentTurnPlayerId.Value);
         StartGameClientRpc();
+        RefreshHUD();
     }
 
     [ClientRpc]
     private void StartGameClientRpc()
     {
+        ApplyMapSelection(selectedMapIndex.Value);
+        if (!IsServer)
+        {
+            playerBalls.Clear();
+        }
         if (lobbyPanel != null) lobbyPanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        if (hudPanel != null) hudPanel.SetActive(true);
     }
 
     private void SpawnBallForPlayer(ulong clientId)
@@ -279,7 +482,6 @@ public class GameManager : NetworkBehaviour
                 bool isMyTurn = (netObj.OwnerClientId == activePlayerId);
                 bool shouldBeSolid = (round >= 2) || isMyTurn;
 
-                // 顯示永遠開啟，不隱藏
                 MeshRenderer[] renderers = netObj.GetComponentsInChildren<MeshRenderer>();
                 foreach (var r in renderers) r.enabled = true;
 
@@ -316,7 +518,6 @@ public class GameManager : NetworkBehaviour
                 GolfBallPhysicsTest physics = rb.GetComponent<GolfBallPhysicsTest>();
                 if (physics != null && physics.IsBallMoving())
                 {
-                    Debug.Log($"[系統] 場上還有球在移動，等待中...");
                     return;
                 }
             }
@@ -341,8 +542,6 @@ public class GameManager : NetworkBehaviour
         int currentIndex = turnOrderList.IndexOf(currentTurnPlayerId.Value);
         int nextIndex = (currentIndex + 1) % turnOrderList.Count;
 
-        bool isNewRound = false;
-
         if (nextIndex == 0)
         {
             if (currentRound.Value >= maxRounds)
@@ -351,47 +550,134 @@ public class GameManager : NetworkBehaviour
                 return;
             }
             currentRound.Value++;
-            isNewRound = true;
         }
 
         currentTurnPlayerId.Value = turnOrderList[nextIndex];
-
-        if (isNewRound)
-        {
-            Debug.Log($"[系統] 第 {currentRound.Value} 回合開始，輪到玩家 {currentTurnPlayerId.Value + 1} 擊球！\n{GenerateLeaderboardString()}");
-        }
-        else
-        {
-            Debug.Log($"[系統] 輪到玩家 {currentTurnPlayerId.Value + 1} 擊球！");
-        }
-
         SpawnBallForPlayer(currentTurnPlayerId.Value);
+        RefreshHUD();
+    }
+
+    private void RefreshHUD()
+    {
+        if (!IsServer || currentGameState.Value != GameState.Playing) return;
+
+        string turnStr = $"Round {currentRound.Value}/{maxRounds}\nTurn: {GetPlayerName(currentTurnPlayerId.Value)}";
+        string scoreStr = GenerateScoreLeaderboardString();
+        string distStr = GenerateDistanceLeaderboardString();
+
+        UpdateHUDClientRpc(turnStr, scoreStr, distStr);
+    }
+
+    [ClientRpc]
+    private void UpdateHUDClientRpc(string turnStr, string scoreStr, string distStr)
+    {
+        if (currentTurnText != null) currentTurnText.text = turnStr;
+        if (scoreRankText != null) scoreRankText.text = scoreStr;
+        if (distanceRankText != null) distanceRankText.text = distStr;
+    }
+
+    private string GenerateScoreLeaderboardString()
+    {
+        if (turnOrderList.Count == 0) return "Score Rank\nNo Data";
+
+        var sortedScores = turnOrderList
+            .Select(id => new KeyValuePair<ulong, float>(id, playerScores.ContainsKey(id) ? playerScores[id] : 0f))
+            .OrderByDescending(x => x.Value)
+            .ToList();
+
+        string leaderboard = "Score Rank\n";
+        for (int i = 0; i < sortedScores.Count; i++)
+        {
+            leaderboard += $"{i + 1}. {GetPlayerName(sortedScores[i].Key)} : {sortedScores[i].Value:F2} pts\n";
+        }
+        return leaderboard.TrimEnd();
+    }
+
+    private string GenerateDistanceLeaderboardString()
+    {
+        if (turnOrderList.Count == 0) return "Distance to Hole\nNo Data";
+
+        var spawnedList = new List<KeyValuePair<ulong, float>>();
+        var unspawnedList = new List<ulong>();
+
+        foreach (var id in turnOrderList)
+        {
+            if (targetHole != null && playerBalls.TryGetValue(id, out Rigidbody rb) && rb != null)
+            {
+                float dist = Vector3.Distance(rb.transform.position, targetHole.position);
+                spawnedList.Add(new KeyValuePair<ulong, float>(id, dist));
+            }
+            else
+            {
+                unspawnedList.Add(id);
+            }
+        }
+
+        spawnedList = spawnedList.OrderBy(x => x.Value).ToList();
+
+        string leaderboard = "Distance to Hole\n";
+        for (int i = 0; i < spawnedList.Count; i++)
+        {
+            leaderboard += $"{i + 1}. {GetPlayerName(spawnedList[i].Key)} : {spawnedList[i].Value:F1} m\n";
+        }
+        foreach (var id in unspawnedList)
+        {
+            leaderboard += $"- {GetPlayerName(id)} : Waiting\n";
+        }
+        return leaderboard.TrimEnd();
     }
 
     private void EndGameByScore()
     {
-        if (IsGameOver) return;
-        currentGameState.Value = GameState.GameOver;
-        ulong winnerId = 0;
+        if (!IsServer || IsGameOver) return;
+
+        ulong winnerId = turnOrderList.Count > 0 ? turnOrderList[0] : 0;
         float highestScore = float.MinValue;
-        foreach (var kvp in playerScores)
+        foreach (var id in turnOrderList)
         {
-            if (kvp.Value > highestScore)
+            float score = playerScores.ContainsKey(id) ? playerScores[id] : 0f;
+            if (score > highestScore)
             {
-                highestScore = kvp.Value;
-                winnerId = kvp.Key;
+                highestScore = score;
+                winnerId = id;
             }
         }
-        GameOverClientRpc(winnerId, true, GenerateLeaderboardString());
-        StartCoroutine(ResetToLobbyRoutine());
+
+        FinishGame(winnerId, true);
     }
 
     public void OnBallHoleIn(ulong winnerId)
     {
-        if (IsGameOver) return;
+        if (!IsServer || IsGameOver) return;
+        FinishGame(winnerId, false);
+    }
+
+    private void FinishGame(ulong winnerId, bool isTimeOut)
+    {
         currentGameState.Value = GameState.GameOver;
-        GameOverClientRpc(winnerId, false, GenerateLeaderboardString());
-        StartCoroutine(ResetToLobbyRoutine());
+
+        foreach (var rb in playerBalls.Values)
+        {
+            if (rb != null)
+            {
+                rb.velocity = Vector3.zero;
+                rb.angularVelocity = Vector3.zero;
+                rb.isKinematic = true;
+            }
+        }
+
+        string winnerName = GetPlayerName(winnerId);
+        string finalLeaderboard = GenerateScoreLeaderboardString();
+
+        foreach (var id in turnOrderList)
+        {
+            playerScores[id] = 0f;
+            playerReadyStatus[id] = false;
+        }
+        playerBestDistances.Clear();
+        RefreshLobbyUI();
+
+        GameOverClientRpc(winnerName, isTimeOut, finalLeaderboard);
     }
 
     public void CalculateScore(ulong strikerId, ulong targetBallId, float beforeDist, float afterDist, bool isDirectHit)
@@ -421,56 +707,45 @@ public class GameManager : NetworkBehaviour
         }
     }
 
-    private string GenerateLeaderboardString()
-    {
-        if (playerScores.Count == 0) return "No Data";
-        var sortedScores = playerScores.OrderByDescending(x => x.Value).ToList();
-        string leaderboard = " Leaderboard \n";
-        for (int i = 0; i < sortedScores.Count; i++)
-        {
-            leaderboard += $"Rank {i + 1} - Player {sortedScores[i].Key + 1} : {sortedScores[i].Value:F2} Pts\n";
-        }
-        return leaderboard;
-    }
-
     [ClientRpc]
-    private void GameOverClientRpc(ulong winnerId, bool isTimeOut, string leaderboardStr)
+    private void GameOverClientRpc(string winnerName, bool isTimeOut, string finalLeaderboardStr)
     {
-        if (isTimeOut) Debug.Log($"Timeout! Player {winnerId + 1} wins!\n\n{leaderboardStr}");
-        else Debug.Log($"Hole In! Player {winnerId + 1} wins!\n\n{leaderboardStr}");
+        if (hudPanel != null) hudPanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(true);
+
+        string reason = isTimeOut ? "Max Rounds Reached" : "Hole In!";
+        if (winnerText != null)
+        {
+            winnerText.text = $"Winner: {winnerName}\n({reason})";
+        }
+        if (finalScoreRankText != null)
+        {
+            finalScoreRankText.text = finalLeaderboardStr;
+        }
+
+        Debug.Log($"[GameOver] Winner: {winnerName} ({reason})\n{finalLeaderboardStr}");
     }
 
-    private IEnumerator ResetToLobbyRoutine()
+    private void OnReturnToLobbyClicked()
     {
-        yield return new WaitForSeconds(5f);
-        foreach (var rb in playerBalls.Values)
-        {
-            if (rb != null) rb.gameObject.GetComponent<NetworkObject>().Despawn();
-        }
-        playerBalls.Clear();
-        var keys = new List<ulong>(playerScores.Keys);
-        foreach (var key in keys)
-        {
-            playerScores[key] = 0f;
-            playerReadyStatus[key] = false;
-        }
-        playerBestDistances.Clear();
-        currentGameState.Value = GameState.WaitingInLobby;
-        RefreshLobbyUI();
-        ReturnToLobbyClientRpc();
-    }
-
-    [ClientRpc]
-    private void ReturnToLobbyClientRpc()
-    {
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        if (hudPanel != null) hudPanel.SetActive(false);
         if (lobbyPanel != null) lobbyPanel.SetActive(true);
-        playerBalls.Clear();
     }
 
     public void LeaveRoom()
     {
-        NetworkManager.Singleton.Shutdown();
+        if (NetworkManager.Singleton != null)
+        {
+            NetworkManager.Singleton.Shutdown();
+        }
         if (lobbyPanel != null) lobbyPanel.SetActive(false);
+        if (hudPanel != null) hudPanel.SetActive(false);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        playerBalls.Clear();
+
+        CameraFollow.Instance?.ResetToStartScreenView();
+
         StartScreenUI startUI = FindObjectOfType<StartScreenUI>();
         if (startUI != null) startUI.ShowStartScreen();
     }

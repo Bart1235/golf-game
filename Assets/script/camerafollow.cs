@@ -41,7 +41,6 @@ public class CameraFollow : MonoBehaviour
     {
         if (GameManager.Instance == null || !NetworkManager.Singleton.IsListening) return;
 
-        // 大廳選圖期間：將背景鏡頭平滑切換至選中地圖的預覽位置
         if (GameManager.Instance.IsInLobbyView)
         {
             target = null;

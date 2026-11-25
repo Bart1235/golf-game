@@ -33,8 +33,9 @@ public class CameraFollow : MonoBehaviour
 
         ulong currentTurnId = GameManager.Instance.currentTurnPlayerId.Value;
         bool isMyTurn = (currentTurnId == NetworkManager.Singleton.LocalClientId);
+        NetworkPlayerController activeController = GetActivePlayerController(currentTurnId);
 
-        if (isMyTurn)
+        if (isMyTurn && (activeController == null || !activeController.shotControlsLocked.Value))
         {
             if (Input.GetKeyDown(KeyCode.R)) ResetRotation();
 
@@ -44,9 +45,8 @@ public class CameraFollow : MonoBehaviour
 
             currentYRotation += keyboardRotation * keyboardOrbitSpeed * Time.deltaTime;
         }
-        else
+        else if (!isMyTurn)
         {
-            NetworkPlayerController activeController = GetActivePlayerController(currentTurnId);
             if (activeController != null)
             {
                 currentYRotation = activeController.syncedCamRotation.Value;

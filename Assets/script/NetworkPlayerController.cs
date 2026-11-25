@@ -39,6 +39,7 @@ public class NetworkPlayerController : NetworkBehaviour
     private ConcurrentQueue<SwingData> swingQueue = new ConcurrentQueue<SwingData>();
 
     public NetworkVariable<float> syncedCamRotation = new NetworkVariable<float>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    public NetworkVariable<bool> shotControlsLocked = new NetworkVariable<bool>(false);
 
     // 同步當前瞄準的目標球 ID
     public NetworkVariable<ulong> syncedTargetId = new NetworkVariable<ulong>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
@@ -168,6 +169,10 @@ public class NetworkPlayerController : NetworkBehaviour
         if (!IsOwner) return;
 
         bool isMyTurn = (GameManager.Instance != null && GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId);
+        bool isGamePlaying = GameManager.Instance != null &&
+                             GameManager.Instance.currentGameState.Value == GameManager.GameState.Playing;
+
+        CameraPreviewUI.Instance?.SetPreviewVisible(isGamePlaying && isMyTurn);
 
         if (Time.unscaledTime - lastStateSyncTime >= StateSyncInterval)
         {
@@ -186,7 +191,7 @@ public class NetworkPlayerController : NetworkBehaviour
         }
 
         // 鍵盤測試：按空白鍵揮桿
-        if (Input.GetKeyDown(KeyCode.M) && isMyTurn &&
+        if (Input.GetKeyDown(KeyCode.M) && isMyTurn && !shotControlsLocked.Value &&
             GameManager.Instance.currentGameState.Value == GameManager.GameState.Playing)
         {
             isCalibrating = true;
@@ -194,14 +199,14 @@ public class NetworkPlayerController : NetworkBehaviour
             Debug.Log("[Calibration] Started from M key.");
         }
 
-        if (Input.GetKeyDown(KeyCode.Space) && isMyTurn && !isCalibrating)
+        if (Input.GetKeyDown(KeyCode.Space) && isMyTurn && !isCalibrating && !shotControlsLocked.Value)
         {
             Vector3 myCamForward = Camera.main.transform.forward;
             SubmitSwingCommandServerRpc(4100f, 0f, (int)syncedTargetId.Value, myCamForward);
         }
 
         // 鍵盤測試：按 Tab 鍵切換目標球
-        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn && !isCalibrating)
+        if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn && !isCalibrating && !shotControlsLocked.Value)
         {
             SwitchToNextAvailableTarget();
         }
@@ -212,13 +217,13 @@ public class NetworkPlayerController : NetworkBehaviour
 
             if (data.type == "swing")
             {
-                if (isCalibrating) continue;
+                if (isCalibrating || shotControlsLocked.Value) continue;
                 Vector3 myCamForward = Camera.main.transform.forward;
                 SubmitSwingCommandServerRpc(data.speed, data.angle, (int)syncedTargetId.Value, myCamForward);
             }
             else if (data.type == "camera")
             {
-                if (CameraFollow.Instance != null)
+                if (!shotControlsLocked.Value && CameraFollow.Instance != null)
                 {
                     float moveDelta = (data.direction == "right") ? data.speed : -data.speed;
                     CameraFollow.Instance.MoveCamera(moveDelta);
@@ -226,7 +231,7 @@ public class NetworkPlayerController : NetworkBehaviour
             }
             else if (data.type == "switch_target")
             {
-                SwitchToNextAvailableTarget();
+                if (!shotControlsLocked.Value) SwitchToNextAvailableTarget();
             }
             else if (data.type == "sensor_status")
             {
@@ -277,6 +282,7 @@ public class NetworkPlayerController : NetworkBehaviour
     {
         if (GameManager.Instance.IsGameOver) return;
         if (OwnerClientId != GameManager.Instance.currentTurnPlayerId.Value) return;
+        if (shotControlsLocked.Value) return;
 
         ulong targetClientId = (ulong)targetId;
         Rigidbody targetBallRb = GameManager.Instance.GetPlayerBall(targetClientId);
@@ -294,6 +300,7 @@ public class NetworkPlayerController : NetworkBehaviour
             if (ballPhysics == null || !ballPhysics.CanHitBall()) return;
 
             GameManager.Instance.hasSwungThisTurn = true;
+            shotControlsLocked.Value = true;
             ballPhysics.ExecuteHit(speed, angle, OwnerClientId, camForward);
         }
     }

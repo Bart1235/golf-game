@@ -70,7 +70,7 @@ public class SwingStatusUI : MonoBehaviour
 
     private void SetTextsVisible(bool visible)
     {
-        if (stateText != null) stateText.gameObject.SetActive(visible);
+        if (stateText != null) stateText.gameObject.SetActive(false);
         if (targetText != null) targetText.gameObject.SetActive(visible);
     }
 

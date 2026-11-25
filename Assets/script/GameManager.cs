@@ -208,6 +208,13 @@ public class GameManager : NetworkBehaviour
 
     private void StartGame()
     {
+        foreach (var client in NetworkManager.Singleton.ConnectedClients.Values)
+        {
+            if (client.PlayerObject == null) continue;
+            NetworkPlayerController controller = client.PlayerObject.GetComponent<NetworkPlayerController>();
+            if (controller != null) controller.shotControlsLocked.Value = false;
+        }
+
         currentGameState.Value = GameState.Playing;
         currentRound.Value = 1;
         hasSwungThisTurn = false;
@@ -321,6 +328,13 @@ public class GameManager : NetworkBehaviour
     public void NextTurn()
     {
         if (!IsServer || turnOrderList.Count == 0 || IsGameOver) return;
+
+        if (NetworkManager.Singleton.ConnectedClients.TryGetValue(currentTurnPlayerId.Value, out var currentClient) &&
+            currentClient.PlayerObject != null)
+        {
+            NetworkPlayerController controller = currentClient.PlayerObject.GetComponent<NetworkPlayerController>();
+            if (controller != null) controller.shotControlsLocked.Value = false;
+        }
 
         hasSwungThisTurn = false;
 

@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using Unity.Netcode;
 using UnityEngine.Networking;
 using UnityEngine.UI;
 
@@ -35,8 +36,24 @@ public class CameraPreviewUI : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    private void Update()
+    {
+        if (isPreviewVisible && !CanShowPreview()) SetPreviewVisible(false);
+    }
+
+    private bool CanShowPreview()
+    {
+        return NetworkManager.Singleton != null &&
+               NetworkManager.Singleton.IsConnectedClient &&
+               GameManager.Instance != null && GameManager.Instance.IsSpawned &&
+               !GameManager.Instance.IsInLobbyView &&
+               GameManager.Instance.currentGameState.Value == GameManager.GameState.Playing &&
+               GameManager.Instance.currentTurnPlayerId.Value == NetworkManager.Singleton.LocalClientId;
+    }
+
     public void SetPreviewVisible(bool visible)
     {
+        visible = visible && CanShowPreview();
         if (isPreviewVisible == visible) return;
 
         isPreviewVisible = visible;

@@ -1,4 +1,5 @@
 import cv2
+import numpy as np
 import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
@@ -10,6 +11,7 @@ import math
 import time
 import sys
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from collections import deque 
 
 if os.name == "nt":
@@ -63,6 +65,17 @@ SHOW_DEBUG_WINDOW = True
 STATUS_SEND_INTERVAL = 0.20
 last_status_send_time = 0.0
 last_status_signature = None
+
+# Local preview stream for the Unity in-game RawImage.
+PREVIEW_PORT = 5054
+PREVIEW_PATH = "/frame.jpg"
+PREVIEW_WIDTH = 480
+PREVIEW_FPS = 10.0
+PREVIEW_SMOOTH_FRAMES = 5
+preview_landmark_history = [deque(maxlen=PREVIEW_SMOOTH_FRAMES) for _ in range(33)]
+latest_preview_frame = None
+preview_frame_lock = threading.Lock()
+last_preview_frame_time = 0.0
 
 # 動態開關控制
 is_active = True  # Host 啟動偵測器時立即開始，避免第一個 wake_up 封包遺失。
@@ -266,6 +279,108 @@ def show_debug_window(image):
     cv2.imshow("AI Golf Sensor", image)
     return cv2.waitKey(1) & 0xFF
 
+class PreviewFrameHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != PREVIEW_PATH:
+            self.send_error(404)
+            return
+
+        with preview_frame_lock:
+            frame = latest_preview_frame
+
+        if frame is None:
+            self.send_error(503, "Camera frame is not ready")
+            return
+
+        self.send_response(200)
+        self.send_header("Content-Type", "image/jpeg")
+        self.send_header("Content-Length", str(len(frame)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(frame)
+
+    def log_message(self, format, *args):
+        # Unity polls this endpoint frequently, so suppress HTTP access logs.
+        pass
+
+def start_preview_server():
+    try:
+        server = ThreadingHTTPServer((UDP_IP, PREVIEW_PORT), PreviewFrameHandler)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        print(f"[Preview] Unity camera preview: http://{UDP_IP}:{PREVIEW_PORT}{PREVIEW_PATH}")
+        return server
+    except OSError as error:
+        print(f"[Preview] Failed to start local preview server: {error}")
+        return None
+
+def publish_preview_frame(image, landmarks=None, message="", ready_progress=None):
+    """Publish a skeleton-only preview without exposing the camera image."""
+    global latest_preview_frame, last_preview_frame_time
+
+    smoothed_points = [None] * len(preview_landmark_history)
+    if landmarks is None:
+        for history in preview_landmark_history:
+            history.clear()
+    else:
+        for index, history in enumerate(preview_landmark_history):
+            if index >= len(landmarks) or landmarks[index].visibility < MIN_LANDMARK_VISIBILITY:
+                history.clear()
+                continue
+            landmark = landmarks[index]
+            history.append((landmark.x, landmark.y))
+            smoothed_points[index] = (
+                sum(point[0] for point in history) / len(history),
+                sum(point[1] for point in history) / len(history),
+            )
+
+    now = time.time()
+    if now - last_preview_frame_time < 1.0 / PREVIEW_FPS:
+        return
+
+    height, width = image.shape[:2]
+    preview_height = max(1, round(height * PREVIEW_WIDTH / width))
+    preview = np.full((preview_height, PREVIEW_WIDTH, 3), (28, 24, 20), dtype=np.uint8)
+    if landmarks:
+        points = [
+            (int(point[0] * PREVIEW_WIDTH), int(point[1] * preview_height)) if point else None
+            for point in smoothed_points
+        ]
+        connections = (
+            (11, 12), (11, 13), (13, 15), (12, 14), (14, 16),
+            (11, 23), (12, 24), (23, 24),
+            (23, 25), (25, 27), (27, 29), (29, 31), (27, 31),
+            (24, 26), (26, 28), (28, 30), (30, 32), (28, 32),
+            (15, 17), (15, 19), (15, 21), (17, 19),
+            (16, 18), (16, 20), (16, 22), (18, 20),
+        )
+        for start, end in connections:
+            if points[start] is not None and points[end] is not None:
+                cv2.line(preview, points[start], points[end], (180, 220, 80), 2, cv2.LINE_AA)
+        for point in points:
+            if point is not None:
+                cv2.circle(preview, point, 3, (100, 255, 120), -1, cv2.LINE_AA)
+
+    if message:
+        cv2.putText(preview, message, (8, 22), cv2.FONT_HERSHEY_SIMPLEX,
+                    0.42, (255, 255, 255), 1, cv2.LINE_AA)
+    if ready_progress is not None:
+        progress = max(0.0, min(1.0, ready_progress))
+        left, right = 10, PREVIEW_WIDTH - 10
+        bottom = preview_height - 10
+        top = bottom - 12
+        cv2.rectangle(preview, (left, top), (right, bottom), (70, 70, 70), -1)
+        if progress > 0:
+            fill_right = left + int((right - left) * progress)
+            cv2.rectangle(preview, (left, top), (fill_right, bottom), (60, 220, 80), -1)
+    encoded, buffer = cv2.imencode(".jpg", preview, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    if not encoded:
+        return
+
+    with preview_frame_lock:
+        latest_preview_frame = buffer.tobytes()
+    last_preview_frame_time = now
+
 def is_landmark_in_frame(landmark):
     visibility = getattr(landmark, "visibility", 1.0)
     return (
@@ -273,6 +388,8 @@ def is_landmark_in_frame(landmark):
         FRAME_MARGIN <= landmark.x <= 1.0 - FRAME_MARGIN and
         FRAME_MARGIN <= landmark.y <= 1.0 - FRAME_MARGIN
     )
+
+preview_server = start_preview_server()
 
 print("感測器啟動...")
 print(f"將透過 UDP 發送資料到 {UDP_IP}:{UDP_PORT}")
@@ -300,6 +417,7 @@ while cap.isOpened():
         cv2.putText(image, "SLEEPING MODE", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
         cv2.putText(image, "Waiting for your turn...", (w//2 - 100, h//2), cv2.FONT_HERSHEY_SIMPLEX, 1, (200, 200, 200), 2)
         send_sensor_status("SLEEPING", "SLEEPING - Waiting for your turn")
+        publish_preview_frame(image, message="SLEEPING - Waiting for your turn")
         if show_debug_window(image) == ord("q"):
             break
         continue
@@ -370,6 +488,7 @@ while cap.isOpened():
             cv2.putText(image, "STEP BACK - Keep upper body in frame", (10, 90),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
             send_sensor_status("STEP_BACK", "STEP BACK - Keep upper body in frame")
+            publish_preview_frame(image, landmarks, "STEP BACK - Keep upper body in frame")
             if show_debug_window(image) == ord("q"):
                 break
             continue
@@ -651,6 +770,13 @@ while cap.isOpened():
         status_message = "WAKING UP - Please wait"
     
     send_sensor_status(status_state, status_message)
+    preview_landmarks = result.pose_landmarks[0] if result.pose_landmarks else None
+    preview_ready_progress = None
+    if preview_landmarks and status_state == STATE_WAITING:
+        preview_ready_progress = 0.0 if still_since is None else min((now - still_since) / READY_HOLD_TIME, 1.0)
+    elif status_state == STATE_READY:
+        preview_ready_progress = 1.0
+    publish_preview_frame(image, preview_landmarks, status_message, preview_ready_progress)
     key = show_debug_window(image)
     if key == ord("q"):
         break
@@ -668,4 +794,7 @@ while cap.isOpened():
 
 cap.release()
 cv2.destroyAllWindows()
+if preview_server is not None:
+    preview_server.shutdown()
+    preview_server.server_close()
 sock.close()

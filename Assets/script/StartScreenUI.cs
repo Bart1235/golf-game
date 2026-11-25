@@ -12,8 +12,12 @@ using Unity.Networking.Transport.Relay;
 
 public class StartScreenUI : MonoBehaviour
 {
+    public static string LocalPlayerName { get; private set; } = "";
+    private const int MaxPlayerNameLength = 10;
+
     [Header("UI 元件參照")]
     public GameObject startScreenPanel;
+    public TMP_InputField playerNameInputField;
     public TMP_InputField ipInputField;
     public Button hostButton;
     public Button joinButton;
@@ -28,6 +32,11 @@ public class StartScreenUI : MonoBehaviour
     {
         if (hostButton != null) hostButton.interactable = false;
         if (joinButton != null) joinButton.interactable = false;
+
+        if (playerNameInputField != null)
+        {
+            playerNameInputField.characterLimit = MaxPlayerNameLength;
+        }
 
         SetStatus("Initializing Cloud Services...");
         await InitializeUnityServices();
@@ -58,8 +67,33 @@ public class StartScreenUI : MonoBehaviour
         }
     }
 
+    private void SaveLocalPlayerName()
+    {
+        if (playerNameInputField == null)
+        {
+            Debug.LogWarning("[StartScreenUI] playerNameInputField 尚未在 Inspector 綁定，將使用預設名稱。");
+            LocalPlayerName = "";
+            return;
+        }
+
+        string rawName = playerNameInputField.text
+            .Replace("\r", "")
+            .Replace("\n", "")
+            .Trim();
+
+        if (rawName.Length > MaxPlayerNameLength)
+        {
+            rawName = rawName.Substring(0, MaxPlayerNameLength);
+        }
+
+        LocalPlayerName = rawName;
+        Debug.Log($"[StartScreenUI] 已記錄玩家名稱：'{LocalPlayerName}'");
+    }
+
     private async void OnHostClicked()
     {
+        SaveLocalPlayerName();
+
         SetStatus("Creating Room...");
         hostButton.interactable = false;
         joinButton.interactable = false;
@@ -76,9 +110,8 @@ public class StartScreenUI : MonoBehaviour
             if (success)
             {
                 StartSwingDetector();
-                GUIUtility.systemCopyBuffer = joinCode; // 自動複製邀請碼
+                GUIUtility.systemCopyBuffer = joinCode;
 
-                // 隱藏開始畫面，並通知 GameManager 開啟大廳介面
                 HideStartScreen();
                 if (GameManager.Instance != null)
                 {
@@ -109,6 +142,8 @@ public class StartScreenUI : MonoBehaviour
             return;
         }
 
+        SaveLocalPlayerName();
+
         SetStatus($"Joining Room {joinCode}...");
         hostButton.interactable = false;
         joinButton.interactable = false;
@@ -124,7 +159,6 @@ public class StartScreenUI : MonoBehaviour
             {
                 StartSwingDetector();
                 HideStartScreen();
-                // Client 端的大廳開啟會由 GameManager 透過網路同步處理
             }
             else
             {
@@ -162,7 +196,12 @@ public class StartScreenUI : MonoBehaviour
         if (!System.IO.File.Exists(detectorPath)) return;
         try
         {
-            var startInfo = new System.Diagnostics.ProcessStartInfo { FileName = detectorPath, WorkingDirectory = System.IO.Path.GetDirectoryName(detectorPath), UseShellExecute = true };
+            var startInfo = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = detectorPath,
+                WorkingDirectory = System.IO.Path.GetDirectoryName(detectorPath),
+                UseShellExecute = true
+            };
             swingDetectorProcess = System.Diagnostics.Process.Start(startInfo);
         }
         catch (System.Exception) { }

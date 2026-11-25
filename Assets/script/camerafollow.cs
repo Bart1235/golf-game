@@ -18,15 +18,40 @@ public class CameraFollow : MonoBehaviour
 
     public float currentYRotation = 0f;
 
+    private Vector3 startScreenCamPos;
+    private Quaternion startScreenCamRot;
+
     private void Awake()
     {
         if (Instance == null) Instance = this;
         else Destroy(gameObject);
+
+        startScreenCamPos = transform.position;
+        startScreenCamRot = transform.rotation;
+    }
+
+    public void ResetToStartScreenView()
+    {
+        target = null;
+        transform.position = startScreenCamPos;
+        transform.rotation = startScreenCamRot;
     }
 
     void LateUpdate()
     {
         if (GameManager.Instance == null || !NetworkManager.Singleton.IsListening) return;
+
+        if (GameManager.Instance.IsInLobbyView)
+        {
+            target = null;
+            Transform lobbyPoint = GameManager.Instance.GetCurrentLobbyCameraPoint();
+            if (lobbyPoint != null)
+            {
+                transform.position = Vector3.Lerp(transform.position, lobbyPoint.position, smoothSpeed * Time.deltaTime);
+                transform.rotation = Quaternion.Slerp(transform.rotation, lobbyPoint.rotation, smoothSpeed * Time.deltaTime);
+            }
+            return;
+        }
 
         UpdateTargetToCurrentTurnBall();
         if (target == null) return;
@@ -64,9 +89,8 @@ public class CameraFollow : MonoBehaviour
     private void UpdateTargetToCurrentTurnBall()
     {
         ulong currentTurnId = GameManager.Instance.currentTurnPlayerId.Value;
-        ulong targetBallId = currentTurnId; // 預設瞄準當前玩家自己的球
+        ulong targetBallId = currentTurnId;
 
-        // 向當前控制者索取他「正在瞄準的球」的 ID
         NetworkPlayerController activeController = GetActivePlayerController(currentTurnId);
         if (activeController != null)
         {
@@ -103,7 +127,6 @@ public class CameraFollow : MonoBehaviour
 
     public void MoveCamera(float moveDelta)
     {
-        // 數值可以再調整
         currentYRotation += moveDelta * orbitSpeed * 0.05f;
     }
 

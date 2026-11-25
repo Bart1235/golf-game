@@ -1,10 +1,12 @@
 using UnityEngine;
 using Unity.Netcode;
+using Unity.Collections;
 using System.Net.Sockets;
 using System.Net;
 using System.Text;
 using System.Threading;
 using System;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 
@@ -40,13 +42,14 @@ public class NetworkPlayerController : NetworkBehaviour
 
     public NetworkVariable<float> syncedCamRotation = new NetworkVariable<float>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
     public NetworkVariable<bool> shotControlsLocked = new NetworkVariable<bool>(false);
-
-    // 同步當前瞄準的目標球 ID
     public NetworkVariable<ulong> syncedTargetId = new NetworkVariable<ulong>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
+    public NetworkVariable<FixedString64Bytes> syncedPlayerName = new NetworkVariable<FixedString64Bytes>(default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
     public override void OnNetworkSpawn()
     {
         if (!IsOwner) return;
+
+        StartCoroutine(SubmitPlayerNameWhenReady());
 
         if (GameManager.Instance != null)
         {
@@ -54,7 +57,7 @@ public class NetworkPlayerController : NetworkBehaviour
 
             if (GameManager.Instance.currentTurnPlayerId.Value == OwnerClientId)
             {
-                syncedTargetId.Value = OwnerClientId; // 開局預設瞄準自己的球
+                syncedTargetId.Value = OwnerClientId;
                 StartUdpReceiver();
                 SendUdpCommand("wake_up");
             }
@@ -64,6 +67,15 @@ public class NetworkPlayerController : NetworkBehaviour
                 SwingStatusUI.Instance?.ShowStatus("SLEEPING", "SLEEPING - Waiting for your turn", (int)syncedTargetId.Value, 0f, 0f);
             }
         }
+    }
+
+    private IEnumerator SubmitPlayerNameWhenReady()
+    {
+        while (GameManager.Instance == null || !GameManager.Instance.IsSpawned)
+        {
+            yield return null;
+        }
+        SubmitPlayerNameServerRpc(StartScreenUI.LocalPlayerName);
     }
 
     public override void OnNetworkDespawn()
@@ -78,12 +90,36 @@ public class NetworkPlayerController : NetworkBehaviour
         SendUdpCommand("sleep");
     }
 
+    [ServerRpc]
+    private void SubmitPlayerNameServerRpc(string rawName)
+    {
+        string cleaned = string.IsNullOrWhiteSpace(rawName)
+            ? ""
+            : rawName.Replace("\r", "").Replace("\n", "").Trim();
+
+        if (cleaned.Length > 10)
+        {
+            cleaned = cleaned.Substring(0, 10);
+        }
+
+        string finalName = string.IsNullOrEmpty(cleaned)
+            ? $"Player {OwnerClientId + 1}"
+            : cleaned;
+
+        syncedPlayerName.Value = new FixedString64Bytes(finalName);
+
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.RegisterPlayerName(OwnerClientId, finalName);
+        }
+    }
+
     private void HandleTurnChanged(ulong previousTurnId, ulong currentTurnId)
     {
         if (currentTurnId == OwnerClientId)
         {
             Debug.Log("[Python 控制] 輪到本機玩家，啟動監聽並喚醒 Python");
-            syncedTargetId.Value = OwnerClientId; // 換我的回合時，預設切回打自己的球
+            syncedTargetId.Value = OwnerClientId;
             StartUdpReceiver();
             SendUdpCommand("wake_up");
             lastStateSyncTime = Time.unscaledTime;
@@ -190,9 +226,7 @@ public class NetworkPlayerController : NetworkBehaviour
             if (Time.unscaledTime >= nextUdpStartAttemptTime) StartUdpReceiver();
         }
 
-        // 鍵盤測試：按空白鍵揮桿
-        if (Input.GetKeyDown(KeyCode.M) && isMyTurn && !shotControlsLocked.Value &&
-            GameManager.Instance.currentGameState.Value == GameManager.GameState.Playing)
+        if (Input.GetKeyDown(KeyCode.M) && isMyTurn && !shotControlsLocked.Value && isGamePlaying)
         {
             isCalibrating = true;
             SendUdpCommand("start_calibration");
@@ -205,7 +239,6 @@ public class NetworkPlayerController : NetworkBehaviour
             SubmitSwingCommandServerRpc(4100f, 0f, (int)syncedTargetId.Value, myCamForward);
         }
 
-        // 鍵盤測試：按 Tab 鍵切換目標球
         if (Input.GetKeyDown(KeyCode.Tab) && isMyTurn && !isCalibrating && !shotControlsLocked.Value)
         {
             SwitchToNextAvailableTarget();
@@ -266,14 +299,18 @@ public class NetworkPlayerController : NetworkBehaviour
 
         if (availableIds.Count > 0)
         {
-            availableIds.Sort(); // 確保切換順序是 Player 1 -> 2 -> 3
+            availableIds.Sort();
             int currentIndex = availableIds.IndexOf(syncedTargetId.Value);
-            if (currentIndex == -1) currentIndex = 0; // 防呆
+            if (currentIndex == -1) currentIndex = 0;
 
             int nextIndex = (currentIndex + 1) % availableIds.Count;
             syncedTargetId.Value = availableIds[nextIndex];
             SendUdpCommand("target_update");
-            Debug.Log($"[目標切換] 成功切換目標球為 Player {syncedTargetId.Value + 1}");
+
+            string targetName = GameManager.Instance != null
+                ? GameManager.Instance.GetPlayerName(syncedTargetId.Value)
+                : $"Player {syncedTargetId.Value + 1}";
+            Debug.Log($"[目標切換] 成功切換目標球為 {targetName}");
         }
     }
 
@@ -292,7 +329,7 @@ public class NetworkPlayerController : NetworkBehaviour
             Collider ballCollider = targetBallRb.GetComponent<Collider>();
             if (ballCollider != null && !ballCollider.enabled)
             {
-                Debug.LogWarning($"玩家 {targetId + 1} 的球目前是虛體狀態 無法擊打 請切換 target_id！");
+                Debug.LogWarning($"玩家 {GameManager.Instance.GetPlayerName(targetClientId)} 的球目前是虛體狀態 無法擊打 請切換 target_id！");
                 return;
             }
 

@@ -5055,6 +5055,171 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.6, y: 90.63262, z: 1.1}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!43 &92783742
+Mesh:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: PlayerPointer_Mesh
+  serializedVersion: 11
+  m_SubMeshes:
+  - serializedVersion: 2
+    firstByte: 0
+    indexCount: 24
+    topology: 0
+    baseVertex: 0
+    firstVertex: 0
+    vertexCount: 6
+    localAABB:
+      m_Center: {x: 0, y: 0, z: 0}
+      m_Extent: {x: 5, y: 10, z: 5}
+  m_Shapes:
+    vertices: []
+    shapes: []
+    channels: []
+    fullWeights: []
+  m_BindPose: []
+  m_BoneNameHashes: 
+  m_RootBoneNameHash: 0
+  m_BonesAABB: []
+  m_VariableBoneCountWeights:
+    m_Data: 
+  m_MeshCompression: 0
+  m_IsReadable: 1
+  m_KeepVertices: 1
+  m_KeepIndices: 1
+  m_IndexFormat: 0
+  m_IndexBuffer: 000002000400000004000300000003000500000005000200010004000200010003000400010005000300010002000500
+  m_VertexData:
+    serializedVersion: 3
+    m_VertexCount: 6
+    m_Channels:
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 3
+    - stream: 0
+      offset: 12
+      format: 0
+      dimension: 3
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    m_DataSize: 144
+    _typelessdata: 00000000000020410000000000000000000080bf0000000000000000000020c100000000000000000000803f000000000000a0400000000000000000000080bf00000000000000000000a0c000000000000000000000803f000000000000000000000000000000000000a0400000000000000000000080bf00000000000000000000a0c000000000000000000000803f
+  m_CompressedMesh:
+    m_Vertices:
+      m_NumItems: 0
+      m_Range: 0
+      m_Start: 0
+      m_Data: 
+      m_BitSize: 0
+    m_UV:
+      m_NumItems: 0
+      m_Range: 0
+      m_Start: 0
+      m_Data: 
+      m_BitSize: 0
+    m_Normals:
+      m_NumItems: 0
+      m_Range: 0
+      m_Start: 0
+      m_Data: 
+      m_BitSize: 0
+    m_Tangents:
+      m_NumItems: 0
+      m_Range: 0
+      m_Start: 0
+      m_Data: 
+      m_BitSize: 0
+    m_Weights:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_NormalSigns:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_TangentSigns:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_FloatColors:
+      m_NumItems: 0
+      m_Range: 0
+      m_Start: 0
+      m_Data: 
+      m_BitSize: 0
+    m_BoneIndices:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_Triangles:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_UVInfo: 0
+  m_LocalAABB:
+    m_Center: {x: 0, y: 0, z: 0}
+    m_Extent: {x: 5, y: 10, z: 5}
+  m_MeshUsageFlags: 0
+  m_CookingOptions: 30
+  m_BakedConvexCollisionMesh: 
+  m_BakedTriangleCollisionMesh: 
+  m_MeshMetrics[0]: 1
+  m_MeshMetrics[1]: 1
+  m_MeshOptimizationFlags: 1
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 
 --- !u!1 &94450982
 GameObject:
   m_ObjectHideFlags: 0
@@ -5625,7 +5790,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0}
   m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: -20, y: 20}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 320, y: 180}
   m_Pivot: {x: 1, y: 0}
 --- !u!114 &132123198
@@ -55109,171 +55274,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.85, y: 90.63262, z: 0.6}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!43 &1055987647
-Mesh:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: PlayerPointer_Mesh
-  serializedVersion: 11
-  m_SubMeshes:
-  - serializedVersion: 2
-    firstByte: 0
-    indexCount: 24
-    topology: 0
-    baseVertex: 0
-    firstVertex: 0
-    vertexCount: 6
-    localAABB:
-      m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 5, y: 10, z: 5}
-  m_Shapes:
-    vertices: []
-    shapes: []
-    channels: []
-    fullWeights: []
-  m_BindPose: []
-  m_BoneNameHashes: 
-  m_RootBoneNameHash: 0
-  m_BonesAABB: []
-  m_VariableBoneCountWeights:
-    m_Data: 
-  m_MeshCompression: 0
-  m_IsReadable: 1
-  m_KeepVertices: 1
-  m_KeepIndices: 1
-  m_IndexFormat: 0
-  m_IndexBuffer: 000002000400000004000300000003000500000005000200010004000200010003000400010005000300010002000500
-  m_VertexData:
-    serializedVersion: 3
-    m_VertexCount: 6
-    m_Channels:
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 3
-    - stream: 0
-      offset: 12
-      format: 0
-      dimension: 3
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    m_DataSize: 144
-    _typelessdata: 00000000000020410000000000000000000080bf0000000000000000000020c100000000000000000000803f000000000000a0400000000000000000000080bf00000000000000000000a0c000000000000000000000803f000000000000000000000000000000000000a0400000000000000000000080bf00000000000000000000a0c000000000000000000000803f
-  m_CompressedMesh:
-    m_Vertices:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_UV:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Normals:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Tangents:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Weights:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_NormalSigns:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_TangentSigns:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_FloatColors:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_BoneIndices:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Triangles:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_UVInfo: 0
-  m_LocalAABB:
-    m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 5, y: 10, z: 5}
-  m_MeshUsageFlags: 0
-  m_CookingOptions: 30
-  m_BakedConvexCollisionMesh: 
-  m_BakedTriangleCollisionMesh: 
-  m_MeshMetrics[0]: 1
-  m_MeshMetrics[1]: 1
-  m_MeshOptimizationFlags: 1
-  m_StreamData:
-    serializedVersion: 2
-    offset: 0
-    size: 0
-    path: 
 --- !u!1 &1056385786
 GameObject:
   m_ObjectHideFlags: 0
@@ -65764,6 +65764,25 @@ Transform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!65 &1256186824
 BoxCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1256186822}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Size: {x: 1, y: 1, z: 1}
+  m_Center: {x: 0, y: 0, z: 0}
 --- !u!136 &1281197937
 CapsuleCollider:
   m_ObjectHideFlags: 0
@@ -88326,167 +88345,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1699564607}
   m_CullTransparentMesh: 1
---- !u!43 &1707441137
-Mesh:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_Name: PlayerPointer_Mesh
-  serializedVersion: 11
-  m_SubMeshes:
-  - serializedVersion: 2
-    firstByte: 0
-    indexCount: 24
-    topology: 0
-    baseVertex: 0
-    firstVertex: 0
-    vertexCount: 6
-    localAABB:
-      m_Center: {x: 0, y: 0, z: 0}
-      m_Extent: {x: 5, y: 10, z: 5}
-  m_Shapes:
-    vertices: []
-    shapes: []
-    channels: []
-    fullWeights: []
-  m_BindPose: []
-  m_BoneNameHashes: 
-  m_RootBoneNameHash: 0
-  m_BonesAABB: []
-  m_VariableBoneCountWeights:
-    m_Data: 
-  m_MeshCompression: 0
-  m_IsReadable: 1
-  m_KeepVertices: 1
-  m_KeepIndices: 1
-  m_IndexFormat: 0
-  m_IndexBuffer: 000002000400000004000300000003000500000005000200010004000200010003000400010005000300010002000500
-  m_VertexData:
-    serializedVersion: 3
-    m_VertexCount: 6
-    m_Channels:
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 3
-    - stream: 0
-      offset: 12
-      format: 0
-      dimension: 3
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    - stream: 0
-      offset: 0
-      format: 0
-      dimension: 0
-    m_DataSize: 144
-    _typelessdata: 00000000000020410000000000000000000080bf0000000000000000000020c100000000000000000000803f000000000000a0400000000000000000000080bf00000000000000000000a0c000000000000000000000803f000000000000000000000000000000000000a0400000000000000000000080bf00000000000000000000a0c000000000000000000000803f
-  m_CompressedMesh:
-    m_Vertices:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_UV:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Normals:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Tangents:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Weights:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_NormalSigns:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_TangentSigns:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_FloatColors:
-      m_NumItems: 0
-      m_Range: 0
-      m_Start: 0
-      m_Data: 
-      m_BitSize: 0
-    m_BoneIndices:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_Triangles:
-      m_NumItems: 0
-      m_Data: 
-      m_BitSize: 0
-    m_UVInfo: 0
-  m_LocalAABB:
-    m_Center: {x: 0, y: 0, z: 0}
-    m_Extent: {x: 5, y: 10, z: 5}
-  m_MeshUsageFlags: 0
-  m_CookingOptions: 30
-  m_BakedConvexCollisionMesh: 
-  m_BakedTriangleCollisionMesh: 
-  m_MeshMetrics[0]: 1
-  m_MeshMetrics[1]: 1
-  m_MeshOptimizationFlags: 1
-  m_StreamData:
-    serializedVersion: 2
-    offset: 0
-    size: 0
-    path:
 --- !u!4 &1709340693 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2627328408576700593, guid: c10832dcc591770478454940ec04590a, type: 3}
@@ -108639,7 +108497,6 @@ Transform:
   m_Children:
   - {fileID: 1453835094}
   - {fileID: 363028514}
-  - {fileID: 1706428138}
   - {fileID: 726693115}
   - {fileID: 1903576631}
   - {fileID: 551159794}
@@ -108669,7 +108526,6 @@ Transform:
   - {fileID: 1876989897}
   - {fileID: 69458463}
   - {fileID: 643869728}
-  - {fileID: 1271188099}
   - {fileID: 1095065016}
   - {fileID: 2105275215}
   - {fileID: 884682324}
@@ -108688,7 +108544,6 @@ Transform:
   - {fileID: 444690957}
   - {fileID: 1240755453}
   - {fileID: 686982668}
-  - {fileID: 1258452757}
   - {fileID: 1030609264}
   - {fileID: 1105465458}
   - {fileID: 961239813}
@@ -108804,7 +108659,6 @@ Transform:
   - {fileID: 1585761264}
   - {fileID: 773494758}
   - {fileID: 1293899811}
-  - {fileID: 139464398}
   - {fileID: 2119288831}
   - {fileID: 1197772885}
   - {fileID: 1566776633}
@@ -108839,7 +108693,6 @@ Transform:
   - {fileID: 1854287636}
   - {fileID: 839122763}
   - {fileID: 259941030}
-  - {fileID: 105752346}
   - {fileID: 1436626695}
   - {fileID: 673365085}
   - {fileID: 474136347}
@@ -108854,7 +108707,6 @@ Transform:
   - {fileID: 1494226223}
   - {fileID: 1518342667}
   - {fileID: 324752685}
-  - {fileID: 1702541511}
   - {fileID: 1168693116}
   - {fileID: 1026463627}
   - {fileID: 1939914468}
@@ -108867,7 +108719,6 @@ Transform:
   - {fileID: 652607982}
   - {fileID: 1637997802}
   - {fileID: 1027008572}
-  - {fileID: 1279644325}
   - {fileID: 969923042}
   - {fileID: 537893005}
   - {fileID: 688587047}
@@ -108903,7 +108754,6 @@ Transform:
   - {fileID: 951023374}
   - {fileID: 1979222561}
   - {fileID: 934548049}
-  - {fileID: 114178384}
   - {fileID: 1612034556}
   - {fileID: 856563735}
   - {fileID: 1137594535}
@@ -108916,7 +108766,6 @@ Transform:
   - {fileID: 1429362395}
   - {fileID: 16609638}
   - {fileID: 1715689569}
-  - {fileID: 126786488}
   - {fileID: 1731609998}
   - {fileID: 1773268257}
   - {fileID: 1410774874}
@@ -108959,7 +108808,6 @@ Transform:
   - {fileID: 464176103}
   - {fileID: 828297446}
   - {fileID: 1549321728}
-  - {fileID: 1705305079}
   - {fileID: 71680884}
   - {fileID: 1799411045}
   - {fileID: 1111457619}
@@ -108968,7 +108816,6 @@ Transform:
   - {fileID: 993152150}
   - {fileID: 1226611199}
   - {fileID: 1085964719}
-  - {fileID: 1258381880}
   - {fileID: 551178457}
   - {fileID: 785710969}
   - {fileID: 27349556}
@@ -108999,18 +108846,15 @@ Transform:
   - {fileID: 1483683496}
   - {fileID: 1368286297}
   - {fileID: 831701361}
-  - {fileID: 1276994068}
   - {fileID: 1945063663}
   - {fileID: 1397126982}
   - {fileID: 1630767145}
-  - {fileID: 143059298}
   - {fileID: 1894386808}
   - {fileID: 346344576}
   - {fileID: 897291494}
   - {fileID: 585850869}
   - {fileID: 242047205}
   - {fileID: 1966774406}
-  - {fileID: 138668165}
   - {fileID: 1166882018}
   - {fileID: 297620021}
   - {fileID: 86967661}
@@ -109041,7 +108885,6 @@ Transform:
   - {fileID: 1900440062}
   - {fileID: 1889027581}
   - {fileID: 1402123381}
-  - {fileID: 1274394078}
   - {fileID: 99649008}
   - {fileID: 1203536569}
   - {fileID: 256042929}
@@ -109077,7 +108920,6 @@ Transform:
   - {fileID: 1939612589}
   - {fileID: 838049619}
   - {fileID: 1435662690}
-  - {fileID: 109074410}
   - {fileID: 1607708632}
   - {fileID: 290367849}
   - {fileID: 368629560}
@@ -109132,9 +108974,7 @@ Transform:
   - {fileID: 1790397974}
   - {fileID: 77160737}
   - {fileID: 1894338245}
-  - {fileID: 1274772760}
   - {fileID: 1064974170}
-  - {fileID: 112084317}
   - {fileID: 477424576}
   - {fileID: 1601531930}
   - {fileID: 651425760}
@@ -109156,14 +108996,12 @@ Transform:
   - {fileID: 428168091}
   - {fileID: 1873244909}
   - {fileID: 2125872838}
-  - {fileID: 1707935003}
   - {fileID: 1871919339}
   - {fileID: 1486431037}
   - {fileID: 1436147506}
   - {fileID: 284378359}
   - {fileID: 14085481}
   - {fileID: 328451030}
-  - {fileID: 131616496}
   - {fileID: 987061273}
   - {fileID: 230937270}
   - {fileID: 1846495764}
@@ -109182,7 +109020,6 @@ Transform:
   - {fileID: 823205918}
   - {fileID: 1887557084}
   - {fileID: 1352307342}
-  - {fileID: 134991553}
   - {fileID: 1929796333}
   - {fileID: 1942650404}
   - {fileID: 653247689}
@@ -109223,12 +109060,10 @@ Transform:
   - {fileID: 2065251339}
   - {fileID: 343152012}
   - {fileID: 1446687402}
-  - {fileID: 137178521}
   - {fileID: 936057127}
   - {fileID: 1443008981}
   - {fileID: 1286754148}
   - {fileID: 461671341}
-  - {fileID: 117242505}
   - {fileID: 985931229}
   - {fileID: 1544646170}
   - {fileID: 235039984}
@@ -109297,14 +109132,12 @@ Transform:
   - {fileID: 278003280}
   - {fileID: 271938946}
   - {fileID: 777442591}
-  - {fileID: 117986585}
   - {fileID: 2081391974}
   - {fileID: 2061013166}
   - {fileID: 1389328145}
   - {fileID: 1772243920}
   - {fileID: 1510710089}
   - {fileID: 2141905591}
-  - {fileID: 1265506077}
   - {fileID: 617806088}
   - {fileID: 475474538}
   - {fileID: 47629532}
@@ -109324,7 +109157,6 @@ Transform:
   - {fileID: 1058230625}
   - {fileID: 1871421627}
   - {fileID: 978648017}
-  - {fileID: 118246954}
   - {fileID: 917298320}
   - {fileID: 977139431}
   - {fileID: 627245273}
@@ -109381,7 +109213,6 @@ Transform:
   - {fileID: 1197284372}
   - {fileID: 915933536}
   - {fileID: 578797525}
-  - {fileID: 132591538}
   - {fileID: 982087593}
   - {fileID: 1799354774}
   - {fileID: 626007461}
@@ -109396,12 +109227,10 @@ Transform:
   - {fileID: 911331660}
   - {fileID: 1790698983}
   - {fileID: 1223532545}
-  - {fileID: 1272187410}
   - {fileID: 361314278}
   - {fileID: 402038852}
   - {fileID: 729090547}
   - {fileID: 2040849642}
-  - {fileID: 1706879025}
   - {fileID: 388326237}
   - {fileID: 512328031}
   - {fileID: 35902699}
@@ -109423,7 +109252,6 @@ Transform:
   - {fileID: 658416827}
   - {fileID: 2142407896}
   - {fileID: 333230487}
-  - {fileID: 1274856141}
   - {fileID: 625980265}
   - {fileID: 1009386760}
   - {fileID: 833432248}
@@ -109481,7 +109309,6 @@ Transform:
   - {fileID: 212239818}
   - {fileID: 55293265}
   - {fileID: 1563638605}
-  - {fileID: 1258224001}
   - {fileID: 838324915}
   - {fileID: 167439258}
   - {fileID: 668336515}
@@ -109502,7 +109329,6 @@ Transform:
   - {fileID: 2117344076}
   - {fileID: 1503208848}
   - {fileID: 1514558456}
-  - {fileID: 104614739}
   - {fileID: 544276297}
   - {fileID: 43002258}
   - {fileID: 2060770909}
@@ -109520,16 +109346,13 @@ Transform:
   - {fileID: 1521733766}
   - {fileID: 1124055737}
   - {fileID: 1285100308}
-  - {fileID: 1273913601}
   - {fileID: 216172229}
   - {fileID: 1890572513}
   - {fileID: 1525396342}
   - {fileID: 1675924966}
-  - {fileID: 129982929}
   - {fileID: 1805139655}
   - {fileID: 902929649}
   - {fileID: 1478984458}
-  - {fileID: 1267001837}
   - {fileID: 684645168}
   - {fileID: 1239719923}
   - {fileID: 1689187287}
@@ -109546,7 +109369,6 @@ Transform:
   - {fileID: 1672578327}
   - {fileID: 1669243456}
   - {fileID: 2043782623}
-  - {fileID: 1277541968}
   - {fileID: 2003756083}
   - {fileID: 1247415783}
   - {fileID: 1256186823}
@@ -109559,9 +109381,7 @@ Transform:
   - {fileID: 1065006164}
   - {fileID: 1121105636}
   - {fileID: 1931769144}
-  - {fileID: 1705460180}
   - {fileID: 510424886}
-  - {fileID: 118934059}
   - {fileID: 1077597678}
   - {fileID: 815363375}
   - {fileID: 257082916}
@@ -109586,7 +109406,6 @@ Transform:
   - {fileID: 1284060926}
   - {fileID: 1066755494}
   - {fileID: 2017889946}
-  - {fileID: 1263202241}
   - {fileID: 1249325842}
   - {fileID: 1427259605}
   - {fileID: 348454776}
@@ -109611,7 +109430,6 @@ Transform:
   - {fileID: 886695090}
   - {fileID: 1691919790}
   - {fileID: 1203362585}
-  - {fileID: 1276512176}
   - {fileID: 1584518156}
   - {fileID: 199558391}
   - {fileID: 1495941589}
@@ -109624,7 +109442,6 @@ Transform:
   - {fileID: 666344055}
   - {fileID: 530209752}
   - {fileID: 1805317303}
-  - {fileID: 1708958643}
   - {fileID: 1936289686}
   - {fileID: 1732404949}
   - {fileID: 22147885}
@@ -109656,7 +109473,6 @@ Transform:
   - {fileID: 1607530843}
   - {fileID: 1855061465}
   - {fileID: 175056058}
-  - {fileID: 1700482899}
   - {fileID: 1551741354}
   - {fileID: 755577455}
   - {fileID: 163368173}
@@ -109708,7 +109524,6 @@ Transform:
   - {fileID: 499964464}
   - {fileID: 320215460}
   - {fileID: 1545768762}
-  - {fileID: 1272028990}
   - {fileID: 1413176812}
   - {fileID: 718059241}
   - {fileID: 1414034836}
@@ -109724,14 +109539,12 @@ Transform:
   - {fileID: 239182517}
   - {fileID: 1177149624}
   - {fileID: 494328387}
-  - {fileID: 134352917}
   - {fileID: 1156680237}
   - {fileID: 57351671}
   - {fileID: 62048893}
   - {fileID: 1460893068}
   - {fileID: 852406894}
   - {fileID: 1353326195}
-  - {fileID: 1270085830}
   - {fileID: 1400297943}
   - {fileID: 2030264507}
   - {fileID: 1676610989}
@@ -109743,15 +109556,12 @@ Transform:
   - {fileID: 1906514475}
   - {fileID: 1062219532}
   - {fileID: 593768227}
-  - {fileID: 129461654}
   - {fileID: 2001157973}
   - {fileID: 1670374634}
   - {fileID: 1146881381}
   - {fileID: 1873015926}
   - {fileID: 625353560}
-  - {fileID: 1700283804}
   - {fileID: 433475678}
-  - {fileID: 138960103}
   - {fileID: 28847316}
   - {fileID: 1842488345}
   - {fileID: 1637745201}
@@ -109764,7 +109574,6 @@ Transform:
   - {fileID: 1768658488}
   - {fileID: 979560007}
   - {fileID: 1060035845}
-  - {fileID: 137684939}
   - {fileID: 1177726225}
   - {fileID: 979887571}
   - {fileID: 1746659039}
@@ -109815,7 +109624,6 @@ Transform:
   - {fileID: 274139926}
   - {fileID: 1327616246}
   - {fileID: 1003879082}
-  - {fileID: 137068200}
   - {fileID: 1807127536}
   - {fileID: 397174172}
   - {fileID: 1305460820}
@@ -109827,12 +109635,10 @@ Transform:
   - {fileID: 1521197317}
   - {fileID: 1618448959}
   - {fileID: 586755437}
-  - {fileID: 122725779}
   - {fileID: 1408053614}
   - {fileID: 2146936699}
   - {fileID: 1638438017}
   - {fileID: 1721126886}
-  - {fileID: 1280053079}
   - {fileID: 1031038626}
   - {fileID: 1519105610}
   - {fileID: 1803034884}
@@ -109892,7 +109698,6 @@ Transform:
   - {fileID: 1374111281}
   - {fileID: 2134352255}
   - {fileID: 904720965}
-  - {fileID: 108833697}
   - {fileID: 1372583471}
   - {fileID: 1895259332}
   - {fileID: 406155986}
@@ -109902,7 +109707,6 @@ Transform:
   - {fileID: 2108607776}
   - {fileID: 693385839}
   - {fileID: 77392717}
-  - {fileID: 1259981838}
   - {fileID: 588182552}
   - {fileID: 562138262}
   - {fileID: 233329735}
@@ -109919,7 +109723,6 @@ Transform:
   - {fileID: 1405455416}
   - {fileID: 1293708717}
   - {fileID: 1819007795}
-  - {fileID: 135678512}
   - {fileID: 1115391880}
   - {fileID: 1832488431}
   - {fileID: 1230350727}
@@ -109938,7 +109741,6 @@ Transform:
   - {fileID: 239231999}
   - {fileID: 166210670}
   - {fileID: 1758170056}
-  - {fileID: 1707738369}
   - {fileID: 1064770398}
   - {fileID: 1681956940}
   - {fileID: 1912573553}
@@ -109948,7 +109750,6 @@ Transform:
   - {fileID: 282520557}
   - {fileID: 99842520}
   - {fileID: 1459587896}
-  - {fileID: 1280823714}
   - {fileID: 492898872}
   - {fileID: 1827137305}
   - {fileID: 1392056686}
@@ -109963,7 +109764,6 @@ Transform:
   - {fileID: 1383265755}
   - {fileID: 1476969575}
   - {fileID: 802420009}
-  - {fileID: 134184285}
   - {fileID: 291730040}
   - {fileID: 409860141}
   - {fileID: 765502616}
@@ -110032,7 +109832,6 @@ Transform:
   - {fileID: 986781088}
   - {fileID: 343501484}
   - {fileID: 247495230}
-  - {fileID: 139544521}
   - {fileID: 1767435217}
   - {fileID: 481350269}
   - {fileID: 1321802693}
@@ -110041,7 +109840,6 @@ Transform:
   - {fileID: 1341369115}
   - {fileID: 1853600863}
   - {fileID: 1712097667}
-  - {fileID: 1272938423}
   - {fileID: 7613345}
   - {fileID: 1649231428}
   - {fileID: 183820639}
@@ -110059,7 +109857,6 @@ Transform:
   - {fileID: 200966239}
   - {fileID: 650817025}
   - {fileID: 1964779849}
-  - {fileID: 1280860104}
   - {fileID: 681621425}
   - {fileID: 1646666872}
   - {fileID: 1416471063}
@@ -110087,7 +109884,6 @@ Transform:
   - {fileID: 339499346}
   - {fileID: 754817110}
   - {fileID: 464824111}
-  - {fileID: 117369621}
   - {fileID: 471113143}
   - {fileID: 1915271888}
   - {fileID: 2047671151}
@@ -110099,7 +109895,6 @@ Transform:
   - {fileID: 430954270}
   - {fileID: 857056525}
   - {fileID: 1639671710}
-  - {fileID: 137317021}
   - {fileID: 217369736}
   - {fileID: 317194885}
   - {fileID: 1454897494}
@@ -110119,7 +109914,6 @@ Transform:
   - {fileID: 65639173}
   - {fileID: 714385773}
   - {fileID: 717577325}
-  - {fileID: 1264627319}
   - {fileID: 1523479362}
   - {fileID: 2006907370}
   - {fileID: 922417098}
@@ -110139,7 +109933,6 @@ Transform:
   - {fileID: 844759671}
   - {fileID: 758189967}
   - {fileID: 970525446}
-  - {fileID: 105228956}
   - {fileID: 277998755}
   - {fileID: 12752864}
   - {fileID: 909193797}
@@ -110174,9 +109967,7 @@ Transform:
   - {fileID: 435598623}
   - {fileID: 450546119}
   - {fileID: 501679939}
-  - {fileID: 111900217}
   - {fileID: 1240029380}
-  - {fileID: 130027344}
   - {fileID: 539459098}
   - {fileID: 970902125}
   - {fileID: 1189150933}
@@ -110276,7 +110067,6 @@ Transform:
   - {fileID: 962698584}
   - {fileID: 674475326}
   - {fileID: 1483221872}
-  - {fileID: 128061985}
   - {fileID: 150156811}
   - {fileID: 400359146}
   - {fileID: 1404146840}
@@ -113199,7 +112989,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_LocalRotation.w
-      value: -0.97448546
+      value: -0.29210073
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_LocalRotation.x
@@ -113207,7 +112997,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_LocalRotation.y
-      value: -0.22445074
+      value: 0.9563876
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_LocalRotation.z
@@ -113215,7 +113005,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6011261696794353645, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 30.106293
+      value: 30.0897
       objectReference: {fileID: 0}
     - target: {fileID: 6122932059499480650, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_Pivot.x
@@ -113304,7 +113094,7 @@ PrefabInstance:
     - target: {fileID: 8191495880453373575, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_Mesh
       value: 
-      objectReference: {fileID: 1707441137}
+      objectReference: {fileID: 92783742}
     - target: {fileID: 8656809333117173857, guid: ae8dc25a865de81469ad6780909da694, type: 3}
       propertyPath: m_PresetInfoIsWorld
       value: 1

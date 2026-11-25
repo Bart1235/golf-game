@@ -1,5 +1,6 @@
 using UnityEngine;
 using Unity.Netcode;
+using Unity.Collections;
 using TMPro;
 
 public class PlayerNameTag : MonoBehaviour
@@ -14,6 +15,7 @@ public class PlayerNameTag : MonoBehaviour
     private Transform mainCameraTransform;
     private Transform targetBall;
     private NetworkObject ballNetObj;
+    private NetworkPlayerController boundController;
 
     void Start()
     {
@@ -33,11 +35,19 @@ public class PlayerNameTag : MonoBehaviour
             ballNetObj = targetBall.GetComponent<NetworkObject>();
         }
 
-        UpdateNameDisplay();
-
         if (targetBall != null)
         {
             transform.SetParent(null);
+        }
+
+        TryBindAndRefreshName();
+    }
+
+    private void OnDestroy()
+    {
+        if (boundController != null)
+        {
+            boundController.syncedPlayerName.OnValueChanged -= HandlePlayerNameChanged;
         }
     }
 
@@ -55,20 +65,67 @@ public class PlayerNameTag : MonoBehaviour
         {
             transform.rotation = mainCameraTransform.rotation;
         }
+
+
+        if (boundController == null)
+        {
+            TryBindAndRefreshName();
+        }
     }
 
-    private void UpdateNameDisplay()
+    private void HandlePlayerNameChanged(FixedString64Bytes prev, FixedString64Bytes current)
+    {
+        if (nameText == null) return;
+        string updated = current.ToString();
+        if (!string.IsNullOrEmpty(updated))
+        {
+            nameText.text = updated;
+        }
+    }
+
+    private void TryBindAndRefreshName()
     {
         if (nameText == null) return;
 
-        if (ballNetObj != null && GameManager.Instance != null)
+        if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening)
         {
-            nameText.text = GameManager.Instance.GetPlayerName(ballNetObj.OwnerClientId);
+            if (ballScript != null)
+            {
+                nameText.text = $"Player {ballScript.GetBallId() + 1}";
+            }
+            return;
         }
-        else if (ballScript != null)
+
+        if (ballNetObj == null || !ballNetObj.IsSpawned) return;
+
+        ulong ownerId = ballNetObj.OwnerClientId;
+
+        if (GameManager.Instance != null)
         {
-            int displayId = ballScript.GetBallId() + 1;
-            nameText.text = $"Player {displayId}";
+            nameText.text = GameManager.Instance.GetPlayerName(ownerId);
+        }
+
+        if (boundController == null && NetworkManager.Singleton.SpawnManager != null)
+        {
+            foreach (var obj in NetworkManager.Singleton.SpawnManager.SpawnedObjectsList)
+            {
+                if (obj.IsPlayerObject && obj.OwnerClientId == ownerId)
+                {
+                    NetworkPlayerController controller = obj.GetComponent<NetworkPlayerController>();
+                    if (controller != null)
+                    {
+                        boundController = controller;
+                        boundController.syncedPlayerName.OnValueChanged += HandlePlayerNameChanged;
+
+                        string synced = boundController.syncedPlayerName.Value.ToString();
+                        if (!string.IsNullOrEmpty(synced))
+                        {
+                            nameText.text = synced;
+                        }
+                        break;
+                    }
+                }
+            }
         }
     }
 }

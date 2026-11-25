@@ -742,7 +742,13 @@ public class GameManager : NetworkBehaviour
         if (lobbyPanel != null) lobbyPanel.SetActive(false);
         if (hudPanel != null) hudPanel.SetActive(false);
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
+
         playerBalls.Clear();
+        turnOrderList.Clear();
+        playerScores.Clear();
+        playerBestDistances.Clear();
+        playerReadyStatus.Clear();
+        playerNames.Clear();
 
         CameraFollow.Instance?.ResetToStartScreenView();
 

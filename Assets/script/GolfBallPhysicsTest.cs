@@ -549,7 +549,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
         Vector3 camForward
     )
     {
-        ExecuteHitInternal(
+        TryExecuteHit(
             sensorSpeed,
             sensorAngle,
             strikerId,
@@ -560,7 +560,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
     /// <summary>
     /// 實際處理感測器資料與擊球物理。
     /// </summary>
-    private void ExecuteHitInternal(
+    public bool TryExecuteHit(
         float sensorSpeed,
         float sensorAngle,
         ulong strikerId,
@@ -575,7 +575,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
                 "【擊球失敗】找不到 Rigidbody。"
             );
 
-            return;
+            return false;
         }
 
         // 球尚未停止時，忽略新的 UDP 揮桿資料。
@@ -586,7 +586,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
                 "忽略本次擊球資料。"
             );
 
-            return;
+            return false;
         }
 
         // 防止 UDP 或 JSON 中出現 NaN、Infinity。
@@ -598,7 +598,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
                 "NaN／Infinity。"
             );
 
-            return;
+            return false;
         }
 
         // 避免 maximumSensorSpeed 為零造成除以零。
@@ -608,19 +608,10 @@ public class GolfBallPhysicsTest : MonoBehaviour
                 "【設定錯誤】Maximum Sensor Speed 必須大於 0。"
             );
 
-            return;
+            return false;
         }
 
         #endregion
-
-        // 標記這是被玩家直接揮桿打擊
-        wasDirectlyHit = true;
-        currentStrikerId = strikerId;
-
-        if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
-        {
-            distToHoleBeforeHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
-        }
 
         #region 感測器資料整理
 
@@ -656,7 +647,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
                 $"{sensorSpeed:F1}"
             );
 
-            return;
+            return false;
         }
 
         #endregion
@@ -696,7 +687,7 @@ public class GolfBallPhysicsTest : MonoBehaviour
                     $"允許誤差：±{allowedSensorAngleError:F1}°"
                 );
 
-                return;
+                return false;
             }
         }
 
@@ -740,6 +731,12 @@ public class GolfBallPhysicsTest : MonoBehaviour
         // 將 0～1 力道比例轉換為實際初始球速。
         float ballLaunchSpeed =
             curvedPower * maximumLaunchSpeed;
+
+        if (!IsFinite(ballLaunchSpeed) || ballLaunchSpeed <= 0f)
+        {
+            Debug.LogWarning($"【擊球忽略】換算後的球速無效：{ballLaunchSpeed}");
+            return false;
+        }
 
         #endregion
 
@@ -797,6 +794,15 @@ public class GolfBallPhysicsTest : MonoBehaviour
         #region 執行擊球
 
         // 先切換狀態，避免同一時間再次接受擊球。
+        // 標記這是被玩家直接揮桿打擊
+        wasDirectlyHit = true;
+        currentStrikerId = strikerId;
+
+        if (GameManager.Instance != null && GameManager.Instance.targetHole != null)
+        {
+            distToHoleBeforeHit = Vector3.Distance(transform.position, GameManager.Instance.targetHole.position);
+        }
+
         currentState = BallState.Moving;
 
         stopTimer = 0f;
@@ -855,6 +861,8 @@ public class GolfBallPhysicsTest : MonoBehaviour
         );
 
         #endregion
+
+        return true;
     }
 
     #endregion

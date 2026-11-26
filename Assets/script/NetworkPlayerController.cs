@@ -336,9 +336,11 @@ public class NetworkPlayerController : NetworkBehaviour
             GolfBallPhysicsTest ballPhysics = targetBallRb.GetComponent<GolfBallPhysicsTest>();
             if (ballPhysics == null || !ballPhysics.CanHitBall()) return;
 
-            GameManager.Instance.hasSwungThisTurn = true;
-            shotControlsLocked.Value = true;
-            ballPhysics.ExecuteHit(speed, angle, OwnerClientId, camForward);
+            if (ballPhysics.TryExecuteHit(speed, angle, OwnerClientId, camForward))
+            {
+                GameManager.Instance.hasSwungThisTurn = true;
+                shotControlsLocked.Value = true;
+            }
         }
     }
 }

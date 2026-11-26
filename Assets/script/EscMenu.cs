@@ -28,7 +28,8 @@ public class EscMenu : MonoBehaviour
     void OnLeaveRoom()
     {
         Close();
-        if (leaveButton != null && leaveButton.gameObject.activeInHierarchy)
+
+        if (leaveButton != null)
             leaveButton.onClick.Invoke();
     }
 
